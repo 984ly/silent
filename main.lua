@@ -173,7 +173,7 @@ local function getNearestSelectedTarget()
 	return Root, NearestRoot
 end
 
-while task.wait(0.05) do
+while task.wait(0.00001) do
 	local m2Held = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 
 	if enabled and not m2Held then
