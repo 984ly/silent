@@ -430,6 +430,42 @@ local function removePlayerFromList(player)
 	end
 end
 
+local function getNearestPlayerOverall()
+	local Character = LocalPlayer.Character
+	local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+	if not Root then return nil end
+
+	local NearestPlayer = nil
+	local ShortestDistance = math.huge
+
+	for _, Player in ipairs(Players:GetPlayers()) do
+		if Player ~= LocalPlayer then
+			local TargetChar = Player.Character
+			local TargetRoot = TargetChar and TargetChar:FindFirstChild("HumanoidRootPart")
+
+			if TargetRoot then
+				local Distance = (Root.Position - TargetRoot.Position).Magnitude
+				if Distance < ShortestDistance then
+					ShortestDistance = Distance
+					NearestPlayer = Player
+				end
+			end
+		end
+	end
+
+	return NearestPlayer
+end
+
+local function selectNearestPlayerIfUnselected()
+	local nearestPlayer = getNearestPlayerOverall()
+	if not nearestPlayer then return end
+
+	if not selectedUserIds[nearestPlayer.UserId] then
+		selectedUserIds[nearestPlayer.UserId] = true
+		refreshButtonVisual(nearestPlayer.UserId)
+	end
+end
+
 toggleButton.MouseButton1Click:Connect(function()
 	setEnabled(not enabled)
 end)
@@ -441,6 +477,8 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 		mainFrame.Visible = not mainFrame.Visible
 	elseif input.KeyCode == Enum.KeyCode.Y then
 		setEnabled(not enabled)
+	elseif input.KeyCode == Enum.KeyCode.B then
+		selectNearestPlayerIfUnselected()
 	end
 end)
 
