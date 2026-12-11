@@ -527,7 +527,7 @@ local function getPredictedTargetPosition(targetRoot)
 	return targetRoot.Position
 end
 
-while task.wait(0.000001) do
+while task.wait(0.00000001) do
 	local m2Held = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 
 	if enabled and not m2Held then
