@@ -12,6 +12,7 @@ local Event = Remotes:WaitForChild("UpdateCharData")
 local enabled = false
 local grabAuraEnabled = false
 local fpsBoostApplied = false
+local predictStuds = 0 -- 0 a 100 studs
 local GRAB_AURA_DISTANCE = 60
 local selectedUserIds = {} -- [userId] = true
 local playerButtons = {} -- [userId] = TextButton
@@ -22,7 +23,7 @@ screenGui.ResetOnSpawn = false
 screenGui.Parent = PlayerGui
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.fromOffset(245, 405)
+mainFrame.Size = UDim2.fromOffset(245, 450)
 mainFrame.Position = UDim2.fromOffset(20, 120)
 mainFrame.BackgroundColor3 = Color3.fromRGB(13, 10, 20)
 mainFrame.BorderSizePixel = 0
@@ -72,7 +73,7 @@ toggleStroke.Parent = toggleButton
 
 -- Lista de jogadores
 local listFrame = Instance.new("ScrollingFrame")
-listFrame.Size = UDim2.new(1, -16, 0, 175)
+listFrame.Size = UDim2.new(1, -16, 0, 165)
 listFrame.Position = UDim2.fromOffset(8, 74)
 listFrame.BackgroundColor3 = Color3.fromRGB(20, 15, 30)
 listFrame.BorderSizePixel = 0
@@ -104,8 +105,8 @@ uiPadding.Parent = listFrame
 
 -- Seção MISC
 local miscSection = Instance.new("Frame")
-miscSection.Size = UDim2.new(1, -16, 0, 142)
-miscSection.Position = UDim2.fromOffset(8, 255)
+miscSection.Size = UDim2.new(1, -16, 0, 196)
+miscSection.Position = UDim2.fromOffset(8, 246)
 miscSection.BackgroundColor3 = Color3.fromRGB(18, 13, 27)
 miscSection.BorderSizePixel = 0
 miscSection.Parent = mainFrame
@@ -142,7 +143,7 @@ miscList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 miscList.Parent = miscSection
 
 local miscLayout = Instance.new("UIListLayout")
-miscLayout.Padding = UDim.new(0, 4)
+miscLayout.Padding = UDim.new(0, 6)
 miscLayout.Parent = miscList
 
 local function addMiscButton(labelText, onClick)
@@ -169,6 +170,96 @@ local function addMiscButton(labelText, onClick)
 	end)
 
 	return btn, btnStroke
+end
+
+local function addPredictSlider(minValue, maxValue, defaultValue, onChanged)
+	local container = Instance.new("Frame")
+	container.Size = UDim2.new(1, 0, 0, 44)
+	container.BackgroundColor3 = Color3.fromRGB(24, 16, 38)
+	container.BorderSizePixel = 0
+	container.Parent = miscList
+
+	local containerCorner = Instance.new("UICorner")
+	containerCorner.CornerRadius = UDim.new(0, 5)
+	containerCorner.Parent = container
+
+	local containerStroke = Instance.new("UIStroke")
+	containerStroke.Thickness = 1
+	containerStroke.Color = Color3.fromRGB(100, 40, 170)
+	containerStroke.Parent = container
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -12, 0, 18)
+	label.Position = UDim2.fromOffset(6, 3)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = Color3.fromRGB(235, 222, 255)
+	label.Font = Enum.Font.GothamSemibold
+	label.TextSize = 12
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Text = "Predict: " .. tostring(defaultValue) .. " studs"
+	label.Parent = container
+
+	local track = Instance.new("TextButton")
+	track.Size = UDim2.new(1, -12, 0, 12)
+	track.Position = UDim2.fromOffset(6, 25)
+	track.BackgroundColor3 = Color3.fromRGB(42, 26, 66)
+	track.BorderSizePixel = 0
+	track.Text = ""
+	track.AutoButtonColor = false
+	track.Parent = container
+
+	local trackCorner = Instance.new("UICorner")
+	trackCorner.CornerRadius = UDim.new(1, 0)
+	trackCorner.Parent = track
+
+	local initialRatio = math.clamp((defaultValue - minValue) / (maxValue - minValue), 0, 1)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new(initialRatio, 0, 1, 0)
+	fill.BackgroundColor3 = Color3.fromRGB(155, 65, 245)
+	fill.BorderSizePixel = 0
+	fill.Parent = track
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = fill
+
+	local dragging = false
+
+	local function updateFromInputX(inputX)
+		local absPos = track.AbsolutePosition.X
+		local absSize = track.AbsoluteSize.X
+		if absSize <= 0 then return end
+
+		local ratio = math.clamp((inputX - absPos) / absSize, 0, 1)
+		local value = math.floor(minValue + (maxValue - minValue) * ratio + 0.5)
+		local exactRatio = (value - minValue) / (maxValue - minValue)
+
+		fill.Size = UDim2.new(exactRatio, 0, 1, 0)
+		label.Text = "Predict: " .. tostring(value) .. " studs"
+		onChanged(value)
+	end
+
+	track.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			mainFrame.Active = false
+			updateFromInputX(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			updateFromInputX(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+			dragging = false
+			mainFrame.Active = true
+		end
+	end)
 end
 
 local function applyFpsBoost()
@@ -234,6 +325,11 @@ addMiscButton("Grab Aura GK: DESATIVADO", function(btn, btnStroke)
 		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 	end
+end)
+
+-- Barra slide Predict (0 a 100 studs) na seção MISC
+addPredictSlider(0, 100, 0, function(value)
+	predictStuds = value
 end)
 
 -- Detecção do Grab Aura GK baseada nos jogadores selecionados
@@ -381,15 +477,28 @@ local function getNearestSelectedTarget()
 	return Root, NearestRoot
 end
 
-while task.wait(0.000000000000001) do
+local function getPredictedTargetPosition(targetRoot)
+	local velocity = targetRoot.AssemblyLinearVelocity
+	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+
+	if horizontalVelocity.Magnitude > 0.05 and predictStuds > 0 then
+		local moveDirection = horizontalVelocity.Unit
+		return targetRoot.Position + (moveDirection * predictStuds)
+	end
+
+	return targetRoot.Position
+end
+
+while task.wait(0.000001) do
 	local m2Held = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 
 	if enabled and not m2Held then
 		local Root, TargetRoot = getNearestSelectedTarget()
 
 		if Root and TargetRoot then
-			local lookAtTarget = CFrame.lookAt(Root.Position, TargetRoot.Position)
-			local targetLookingAtMe = CFrame.lookAt(TargetRoot.Position, Root.Position)
+			local predictedPos = getPredictedTargetPosition(TargetRoot)
+			local lookAtTarget = CFrame.lookAt(Root.Position, predictedPos)
+			local targetLookingAtMe = CFrame.lookAt(predictedPos, Root.Position)
 
 			local arg1 = lookAtTarget
 			local arg2 = lookAtTarget
