@@ -1,4 +1,3 @@
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -12,6 +11,10 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Event = Remotes:WaitForChild("UpdateCharData")
 
+-- Limites de zoom da câmera
+LocalPlayer.CameraMinZoomDistance = 0.5
+LocalPlayer.CameraMaxZoomDistance = 1000
+
 local enabled = false
 local grabAuraEnabled = false
 local espPredictEnabled = false
@@ -24,6 +27,7 @@ local fpsBoostApplied = false
 local predictStuds = 0 -- 0 a 100 studs
 local fakeSlideSpeed = 100
 local fakeSlideDuration = 1.0
+local fovValue = 120 -- 30 a 120 FOV
 local GRAB_AURA_DISTANCE = 60
 
 local selectedUserIds = {} -- [userId] = true
@@ -57,12 +61,12 @@ local HITBOX_COR = Color3.fromRGB(255, 255, 255)
 local HITBOX_TRANSPARENCIA = 0.95
 local hitboxes = {}
 
--- Linha 2D do ESP Line (Drawing API)
-local espLine = Drawing.new("Line")
-espLine.Thickness = 3
-espLine.Color = Color3.fromRGB(128, 0, 128)
-espLine.Transparency = 1
-espLine.Visible = false
+-- ESP Line original
+local Line = Drawing.new("Line")
+Line.Thickness = 3
+Line.Color = Color3.fromRGB(128, 0, 128)
+Line.Transparency = 1
+Line.Visible = false
 
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "984lyMenuUI"
@@ -521,38 +525,6 @@ local function criarLinha(player)
 	linhas[player] = linha
 end
 
--- Projeta qualquer posição mundial na tela, incluindo quando está fora do campo de visão
-local function getScreenPointIncludingOffscreen(worldPos, camera)
-	local viewportSize = camera.ViewportSize
-	local center = viewportSize * 0.5
-	local screenPos, onScreen = camera:WorldToViewportPoint(worldPos)
-
-	if onScreen then
-		return Vector2.new(screenPos.X, screenPos.Y)
-	end
-
-	local dir = Vector2.new(screenPos.X - center.X, screenPos.Y - center.Y)
-	if screenPos.Z < 0 then
-		dir = -dir
-	end
-
-	if dir.Magnitude < 0.001 then
-		dir = Vector2.new(0, -1)
-	else
-		dir = dir.Unit
-	end
-
-	local margin = 12
-	local halfW = math.max(center.X - margin, 1)
-	local halfH = math.max(center.Y - margin, 1)
-
-	local scaleX = dir.X ~= 0 and (halfW / math.abs(dir.X)) or math.huge
-	local scaleY = dir.Y ~= 0 and (halfH / math.abs(dir.Y)) or math.huge
-	local scale = math.min(scaleX, scaleY)
-
-	return center + dir * scale
-end
-
 -- Configuração do Fake Slide no personagem
 local function cancelActiveSlide()
 	if activeSlideConnection then
@@ -635,9 +607,9 @@ local function setupFakeSlideCharacter(character)
 	end)
 end
 
-LocalPlayer.CharacterAdded:Connect(function()
+LocalPlayer.CharacterAdded:Connect(function(character)
 	criarCaixa()
-	setupFakeSlideCharacter(LocalPlayer.Character)
+	setupFakeSlideCharacter(character)
 end)
 
 if LocalPlayer.Character then
@@ -654,30 +626,30 @@ addMiscButton("FPS Boost", function(btn, btnStroke)
 end)
 
 -- Botão Grab Aura GK na seção MISC
-addMiscButton("Grab Aura GK: DESATIVADO", function(btn, btnStroke)
+addMiscButton("Grab GK: OFF", function(btn, btnStroke)
 	grabAuraEnabled = not grabAuraEnabled
 
 	if grabAuraEnabled then
-		btn.Text = "Grab Aura GK: ATIVADO"
+		btn.Text = "Grab GK: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
-		btn.Text = "Grab Aura GK: DESATIVADO"
+		btn.Text = "Grab GK: OFF"
 		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 	end
 end)
 
 -- Botão Esp predict na seção MISC
-addMiscButton("Esp predict: DESATIVADO", function(btn, btnStroke)
+addMiscButton("Esp predict: OFF", function(btn, btnStroke)
 	espPredictEnabled = not espPredictEnabled
 
 	if espPredictEnabled then
-		btn.Text = "Esp predict: ATIVADO"
+		btn.Text = "Esp predict: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
-		btn.Text = "Esp predict: DESATIVADO"
+		btn.Text = "Esp predict: OFF"
 		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		limparTodasLinhas()
@@ -685,31 +657,31 @@ addMiscButton("Esp predict: DESATIVADO", function(btn, btnStroke)
 end)
 
 -- Botão Esp line na seção MISC
-addMiscButton("Esp line: DESATIVADO", function(btn, btnStroke)
+addMiscButton("Esp line: OFF", function(btn, btnStroke)
 	espLineEnabled = not espLineEnabled
 
 	if espLineEnabled then
-		btn.Text = "Esp line: ATIVADO"
+		btn.Text = "Esp line: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
-		btn.Text = "Esp line: DESATIVADO"
+		btn.Text = "Esp line: OFF"
 		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
-		espLine.Visible = false
+		Line.Visible = false
 	end
 end)
 
 -- Botão esp box na seção MISC
-addMiscButton("esp box: DESATIVADO", function(btn, btnStroke)
+addMiscButton("esp box: OFF", function(btn, btnStroke)
 	espBoxEnabled = not espBoxEnabled
 
 	if espBoxEnabled then
-		btn.Text = "esp box: ATIVADO"
+		btn.Text = "esp box: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
-		btn.Text = "esp box: DESATIVADO"
+		btn.Text = "esp box: OFF"
 		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		limparTodasCaixasEsp()
@@ -717,15 +689,15 @@ addMiscButton("esp box: DESATIVADO", function(btn, btnStroke)
 end)
 
 -- Botão Fake slide na seção MISC
-addMiscButton("Fake slide: DESATIVADO", function(btn, btnStroke)
+addMiscButton("Fake slide: OFF", function(btn, btnStroke)
 	fakeSlideEnabled = not fakeSlideEnabled
 
 	if fakeSlideEnabled then
-		btn.Text = "Fake slide: ATIVADO"
+		btn.Text = "Fake slide: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
-		btn.Text = "Fake slide: DESATIVADO"
+		btn.Text = "Fake slide: OFF"
 		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		cancelActiveSlide()
@@ -733,15 +705,15 @@ addMiscButton("Fake slide: DESATIVADO", function(btn, btnStroke)
 end)
 
 -- Botão HITBOXES na seção MISC
-addMiscButton("HITBOXES: DESATIVADO", function(btn, btnStroke)
+addMiscButton("Hitboxes: OFF", function(btn, btnStroke)
 	hitboxesEnabled = not hitboxesEnabled
 
 	if hitboxesEnabled then
-		btn.Text = "HITBOXES: ATIVADO"
+		btn.Text = "Hitboxes: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
-		btn.Text = "HITBOXES: DESATIVADO"
+		btn.Text = "Hitboxes: OFF"
 		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		ocultarTodasHitboxes()
@@ -759,6 +731,14 @@ end)
 
 addSlider("Slide Duration", "s", 0.1, 3.0, 1.0, 1, function(value)
 	fakeSlideDuration = value
+end)
+
+addSlider("FOV", "", 30, 120, 120, 0, function(value)
+	fovValue = value
+	local activeCamera = workspace.CurrentCamera or Camera
+	if activeCamera then
+		activeCamera.FieldOfView = fovValue
+	end
 end)
 
 -- Detecção do Grab Aura GK baseada nos jogadores selecionados
@@ -795,44 +775,52 @@ task.spawn(function()
 	end
 end)
 
--- Loop visual do Esp predict, Esp line e esp box apenas para jogadores selecionados
+-- Loop visual do Esp line, esp box, Esp predict e FOV
 RunService.RenderStepped:Connect(function()
-	local activeCamera = workspace.CurrentCamera
+	local activeCamera = workspace.CurrentCamera or Camera
 	local meuCharacter = LocalPlayer.Character
 	local minhaRoot = meuCharacter and meuCharacter:FindFirstChild("HumanoidRootPart")
 
-	-- Atualiza Esp line (Drawing) para o jogador selecionado mais próximo do mouse (mesmo fora da tela)
+	if activeCamera and activeCamera.FieldOfView ~= fovValue then
+		activeCamera.FieldOfView = fovValue
+	end
+
+	-- Atualiza Esp line seguindo a ordem de Players:GetPlayers() para selecionados
 	if espLineEnabled and activeCamera then
 		local mousePos = UserInputService:GetMouseLocation()
-		local closestPlayerPos = nil
+		local closestPlayer = nil
 		local shortestDistance = math.huge
 
 		for _, player in ipairs(Players:GetPlayers()) do
 			if player ~= LocalPlayer and selectedUserIds[player.UserId] and player.Character then
-				local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+				local humanoid = player.Character:FindFirstChild("Humanoid")
 				local root = player.Character:FindFirstChild("HumanoidRootPart")
 
 				if humanoid and humanoid.Health > 0 and root then
-					local playerPos = getScreenPointIncludingOffscreen(root.Position, activeCamera)
-					local distance = (mousePos - playerPos).Magnitude
+					local screenPos, onScreen = activeCamera:WorldToViewportPoint(root.Position)
 
-					if distance < shortestDistance then
-						shortestDistance = distance
-						closestPlayerPos = playerPos
+					if onScreen then
+						local playerPos = Vector2.new(screenPos.X, screenPos.Y)
+						local distance = (mousePos - playerPos).Magnitude
+
+						if distance < shortestDistance then
+							shortestDistance = distance
+							closestPlayer = playerPos
+						end
 					end
 				end
 			end
 		end
 
-		if closestPlayerPos then
-			espLine.From = mousePos
-			espLine.To = closestPlayerPos
-			espLine.Visible = true
+		if closestPlayer then
+			Line.From = mousePos
+			Line.To = closestPlayer
+			Line.Visible = true
 		else
-			espLine.Visible = false
+			Line.Visible = false
 		end
 	else
-		espLine.Visible = false
+		Line.Visible = false
 	end
 
 	if not minhaRoot then
