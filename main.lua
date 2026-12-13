@@ -23,6 +23,7 @@ local espBoxEnabled = false
 local fakeSlideEnabled = false
 local hitboxesEnabled = false
 local blockWalkEnabled = false
+local antiDelayEnabled = false
 local fpsBoostApplied = false
 
 local predictStuds = 0 -- 0 a 100 studs
@@ -30,6 +31,14 @@ local fakeSlideSpeed = 100
 local fakeSlideDuration = 1.0
 local fovValue = 120 -- 30 a 120 FOV
 local GRAB_AURA_DISTANCE = 60
+
+local antiDelayKeys = {
+	Enum.KeyCode.E,
+	Enum.KeyCode.R,
+	Enum.KeyCode.F,
+	Enum.KeyCode.C,
+	Enum.KeyCode.G
+}
 
 local selectedUserIds = {} -- [userId] = true
 local playerButtons = {} -- [userId] = TextButton
@@ -389,18 +398,6 @@ local function cleanupBlockWalkVelocity()
 	if bwVelocity then
 		bwVelocity:Destroy()
 		bwVelocity = nil
-	end
-end
-
-local function cleanupBlockWalkAll()
-	bwHoldingSpace = false
-	bwHoldingQ = false
-	bwRunning = false
-	cleanupBlockWalkVelocity()
-
-	if bwAttachment then
-		bwAttachment:Destroy()
-		bwAttachment = nil
 	end
 end
 
@@ -928,6 +925,21 @@ addMiscButton("Block walk: OFF", function(btn, btnStroke)
 	end
 end)
 
+-- Botão Anti delay na seção MISC
+addMiscButton("Anti delay: OFF", function(btn, btnStroke)
+	antiDelayEnabled = not antiDelayEnabled
+
+	if antiDelayEnabled then
+		btn.Text = "Anti delay: ON"
+		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btnStroke.Color = Color3.fromRGB(195, 130, 255)
+	else
+		btn.Text = "Anti delay: OFF"
+		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btnStroke.Color = Color3.fromRGB(110, 45, 185)
+	end
+end)
+
 -- Sliders ajustáveis na seção MISC
 addSlider("Predict", " studs", 0, 100, 0, 0, function(value)
 	predictStuds = value
@@ -946,6 +958,21 @@ addSlider("FOV", "", 30, 120, 120, 0, function(value)
 	local activeCamera = workspace.CurrentCamera or Camera
 	if activeCamera then
 		activeCamera.FieldOfView = fovValue
+	end
+end)
+
+-- Loop do Anti delay
+task.spawn(function()
+	while task.wait(0.000005) do
+		if antiDelayEnabled then
+			for _, tecla in ipairs(antiDelayKeys) do
+				if UserInputService:IsKeyDown(tecla) then
+					VirtualInputManager:SendKeyEvent(true, tecla, false, game)
+					task.wait(0.0000001)
+					VirtualInputManager:SendKeyEvent(false, tecla, false, game)
+				end
+			end
+		end
 	end
 end)
 
