@@ -949,9 +949,10 @@ addMiscButton("Anti delay: OFF", function(btn, btnStroke)
 		btn.Text = "Anti delay: OFF"
 		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
+		ativo = false
+		ativacaoID += 1
 	end
 end)
-
 -- Sliders ajustáveis na seção MISC
 addSlider("Predict", " studs", 0, 100, 0, 0, function(value)
 	predictStuds = value
@@ -974,13 +975,6 @@ addSlider("FOV", "", 30, 120, 120, 0, function(value)
 end)
 
 -- Loop do Anti delay
-
-local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
-local Players = game:GetService("Players")
-
-local player = Players.LocalPlayer
-
 local velocidade = 100
 local duracao = 1.3
 local forcaPulo = 55
@@ -991,103 +985,111 @@ local ativacaoID = 0
 local podePular = true
 
 local function ativar()
-    ativacaoID += 1
-    local meuID = ativacaoID
+	if not antiDelayEnabled then return end
 
-    ativo = true
+	ativacaoID += 1
+	local meuID = ativacaoID
 
-    task.delay(duracao, function()
-        if ativacaoID == meuID then
-            ativo = false
-        end
-    end)
+	ativo = true
+
+	task.delay(duracao, function()
+		if ativacaoID == meuID or not antiDelayEnabled then
+			ativo = false
+		end
+	end)
 end
 
-UIS.InputBegan:Connect(function(input, gp)
-    if gp then return end
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp or not antiDelayEnabled then return end
 
-    if input.KeyCode == Enum.KeyCode.E
-    or input.KeyCode == Enum.KeyCode.R
-    or input.KeyCode == Enum.KeyCode.F
-    or input.KeyCode == Enum.KeyCode.C then
-        ativar()
-    end
+	if input.KeyCode == Enum.KeyCode.E
+	or input.KeyCode == Enum.KeyCode.R
+	or input.KeyCode == Enum.KeyCode.F
+	or input.KeyCode == Enum.KeyCode.C then
+		ativar()
+	end
 
-    -- Pulo simulado
-    if input.KeyCode == Enum.KeyCode.Space and ativo and podePular then
-        local character = player.Character
-        if not character then return end
+	-- Pulo simulado
+	if input.KeyCode == Enum.KeyCode.Space and ativo and podePular then
+		local character = LocalPlayer.Character
+		if not character then return end
 
-        local humanoid = character:FindFirstChildOfClass("Humanoid")
-        local hrp = character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local hrp = character:FindFirstChild("HumanoidRootPart")
 
-        if not humanoid or not hrp then return end
+		if not humanoid or not hrp then return end
 
-        if humanoid.FloorMaterial ~= Enum.Material.Air then
-            podePular = false
+		if humanoid.FloorMaterial ~= Enum.Material.Air then
+			podePular = false
 
-            local atual = hrp.AssemblyLinearVelocity
+			local atual = hrp.AssemblyLinearVelocity
 
-            hrp.AssemblyLinearVelocity = Vector3.new(
-                atual.X,
-                forcaPulo,
-                atual.Z
-            )
+			hrp.AssemblyLinearVelocity = Vector3.new(
+				atual.X,
+				forcaPulo,
+				atual.Z
+			)
 
-            task.delay(cooldown, function()
-                podePular = true
-            end)
-        end
-    end
+			task.delay(cooldown, function()
+				podePular = true
+			end)
+		end
+	end
 end)
 
 RunService.Heartbeat:Connect(function()
-    local character = player.Character
-    if not character then return end
+	if not antiDelayEnabled then
+		ativo = false
+		return
+	end
 
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    local hrp = character:FindFirstChild("HumanoidRootPart")
+	local character = LocalPlayer.Character
+	if not character then return end
 
-    if not humanoid or not hrp then return end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local hrp = character:FindFirstChild("HumanoidRootPart")
 
-    if humanoid.FloorMaterial ~= Enum.Material.Air then
-        podePular = true
-    end
+	if not humanoid or not hrp then return end
 
-    if not ativo then return end
+	if humanoid.FloorMaterial ~= Enum.Material.Air then
+		podePular = true
+	end
 
-    local camera = workspace.CurrentCamera
-    local direcao = Vector3.zero
+	if not ativo then return end
 
-    if UIS:IsKeyDown(Enum.KeyCode.W) then
-        direcao += camera.CFrame.LookVector
-    end
+	local camera = workspace.CurrentCamera
+	if not camera then return end
 
-    if UIS:IsKeyDown(Enum.KeyCode.S) then
-        direcao -= camera.CFrame.LookVector
-    end
+	local direcao = Vector3.zero
 
-    if UIS:IsKeyDown(Enum.KeyCode.D) then
-        direcao += camera.CFrame.RightVector
-    end
+	if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+		direcao += camera.CFrame.LookVector
+	end
 
-    if UIS:IsKeyDown(Enum.KeyCode.A) then
-        direcao -= camera.CFrame.RightVector
-    end
+	if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+		direcao -= camera.CFrame.LookVector
+	end
 
-    if direcao.Magnitude > 0 then
-        direcao = direcao.Unit
+	if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+		direcao += camera.CFrame.RightVector
+	end
 
-        local atual = hrp.AssemblyLinearVelocity
+	if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+		direcao -= camera.CFrame.RightVector
+	end
 
-        hrp.AssemblyLinearVelocity = Vector3.new(
-            direcao.X * velocidade,
-            atual.Y,
-            direcao.Z * velocidade
-        )
-    end
+	if direcao.Magnitude > 0 then
+		direcao = direcao.Unit
+
+		local atual = hrp.AssemblyLinearVelocity
+
+		hrp.AssemblyLinearVelocity = Vector3.new(
+			direcao.X * velocidade,
+			atual.Y,
+			direcao.Z * velocidade
+		)
+	end
 end)
-
 -- Detecção do Grab Aura GK baseada nos jogadores selecionados
 task.spawn(function()
 	while task.wait(0.1) do
