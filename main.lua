@@ -473,7 +473,7 @@ local function getBlockWalkDirection()
 		return direction.Unit
 	end
 
-	return forward
+	return Vector3.zero
 end
 
 local function performBlockWalkDash()
@@ -482,7 +482,11 @@ local function performBlockWalkDash()
 	if not bwAttachment or not bwAttachment.Parent then return end
 
 	local direction = getBlockWalkDirection()
-	if direction.Magnitude == 0 then return end
+
+if direction.Magnitude == 0 then
+	cleanupBlockWalkVelocity()
+	return
+end
 
 	cleanupBlockWalkVelocity()
 
@@ -507,7 +511,14 @@ local function performBlockWalkDash()
 		elapsed += dt
 
 		if bwVelocity and bwVelocity.Parent then
-			bwVelocity.VectorVelocity = getBlockWalkDirection() * BW_DASH_SPEED
+			local newDirection = getBlockWalkDirection()
+
+if newDirection.Magnitude > 0 then
+	bwVelocity.VectorVelocity = newDirection * BW_DASH_SPEED
+else
+	cleanupBlockWalkVelocity()
+	break
+end
 		end
 	end
 
@@ -524,6 +535,7 @@ local function startBlockWalkLoop()
 	task.spawn(function()
 		while blockWalkEnabled and bwHoldingQ and bwRoot and bwRoot.Parent do
 			performBlockWalkDash()
+			RunService.Heartbeat:Wait()
 		end
 
 		bwRunning = false
