@@ -22,6 +22,7 @@ local espLineEnabled = false
 local espBoxEnabled = false
 local fakeSlideEnabled = false
 local hitboxesEnabled = false
+local blockWalkEnabled = false
 local fpsBoostApplied = false
 
 local predictStuds = 0 -- 0 a 100 studs
@@ -36,6 +37,24 @@ local playerButtons = {} -- [userId] = TextButton
 -- Referências do Fake Slide ativo
 local activeSlideConnection = nil
 local activeSlideResetFn = nil
+
+-- Configurações e estados do Block Walk
+local BW_JUMP_POWER = 50
+local BW_JUMP_COOLDOWN = 0.1
+local BW_DASH_DURATION = 0.4
+local BW_DASH_DISTANCE = 42
+local BW_DASH_SPEED = BW_DASH_DISTANCE / BW_DASH_DURATION
+local BW_DASH_KEY = Enum.KeyCode.Q
+
+local bwHumanoid
+local bwRoot
+local bwAttachment
+local bwVelocity
+
+local bwHoldingSpace = false
+local bwHoldingQ = false
+local bwRunning = false
+local bwLastJump = 0
 
 -- Configurações do ESP Predict
 local DISTANCIA_MAXIMA = 300
@@ -365,6 +384,170 @@ local function applyFpsBoost()
 	print("FPS BOOSTER ATIVADO!")
 end
 
+-- Funções do Block Walk
+local function cleanupBlockWalkVelocity()
+	if bwVelocity then
+		bwVelocity:Destroy()
+		bwVelocity = nil
+	end
+end
+
+local function cleanupBlockWalkAll()
+	bwHoldingSpace = false
+	bwHoldingQ = false
+	bwRunning = false
+	cleanupBlockWalkVelocity()
+
+	if bwAttachment then
+		bwAttachment:Destroy()
+		bwAttachment = nil
+	end
+end
+
+local function setupBlockWalkCharacter(char)
+	bwHoldingSpace = false
+	bwHoldingQ = false
+	bwRunning = false
+	bwLastJump = 0
+
+	cleanupBlockWalkVelocity()
+	if bwAttachment then
+		bwAttachment:Destroy()
+		bwAttachment = nil
+	end
+
+	bwHumanoid = char:WaitForChild("Humanoid")
+	bwRoot = char:WaitForChild("HumanoidRootPart")
+
+	if blockWalkEnabled then
+		bwHumanoid.UseJumpPower = true
+		bwHumanoid.JumpPower = BW_JUMP_POWER
+	end
+
+	bwAttachment = Instance.new("Attachment")
+	bwAttachment.Parent = bwRoot
+end
+
+local function getBlockWalkDirection()
+	local activeCamera = workspace.CurrentCamera
+	if not activeCamera then
+		return Vector3.zero
+	end
+
+	local forward = Vector3.new(
+		activeCamera.CFrame.LookVector.X,
+		0,
+		activeCamera.CFrame.LookVector.Z
+	)
+
+	local right = Vector3.new(
+		activeCamera.CFrame.RightVector.X,
+		0,
+		activeCamera.CFrame.RightVector.Z
+	)
+
+	if forward.Magnitude > 0 then
+		forward = forward.Unit
+	end
+
+	if right.Magnitude > 0 then
+		right = right.Unit
+	end
+
+	local direction = Vector3.zero
+
+	if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+		direction += forward
+	end
+
+	if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+		direction -= forward
+	end
+
+	if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+		direction += right
+	end
+
+	if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+		direction -= right
+	end
+
+	if direction.Magnitude > 0 then
+		return direction.Unit
+	end
+
+	return forward
+end
+
+local function performBlockWalkDash()
+	if not blockWalkEnabled then return end
+	if not bwRoot or not bwRoot.Parent then return end
+	if not bwAttachment or not bwAttachment.Parent then return end
+
+	local direction = getBlockWalkDirection()
+	if direction.Magnitude == 0 then return end
+
+	cleanupBlockWalkVelocity()
+
+	bwVelocity = Instance.new("LinearVelocity")
+	bwVelocity.Attachment0 = bwAttachment
+	bwVelocity.RelativeTo = Enum.ActuatorRelativeTo.World
+	bwVelocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	bwVelocity.ForceLimitsEnabled = true
+	bwVelocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	bwVelocity.MaxAxesForce = Vector3.new(100000, 0, 100000)
+	bwVelocity.VectorVelocity = direction * BW_DASH_SPEED
+	bwVelocity.Parent = bwRoot
+
+	local elapsed = 0
+
+	while elapsed < BW_DASH_DURATION do
+		if not blockWalkEnabled or not bwHoldingQ or not bwRoot or not bwRoot.Parent then
+			break
+		end
+
+		local dt = RunService.Heartbeat:Wait()
+		elapsed += dt
+
+		if bwVelocity and bwVelocity.Parent then
+			bwVelocity.VectorVelocity = getBlockWalkDirection() * BW_DASH_SPEED
+		end
+	end
+
+	cleanupBlockWalkVelocity()
+end
+
+local function startBlockWalkLoop()
+	if bwRunning or not blockWalkEnabled then
+		return
+	end
+
+	bwRunning = true
+
+	task.spawn(function()
+		while blockWalkEnabled and bwHoldingQ and bwRoot and bwRoot.Parent do
+			performBlockWalkDash()
+		end
+
+		bwRunning = false
+		cleanupBlockWalkVelocity()
+	end)
+end
+
+-- Pulo contínuo do Block Walk
+RunService.Heartbeat:Connect(function()
+	if not blockWalkEnabled then return end
+	if not bwHumanoid or bwHumanoid.Health <= 0 then return end
+	if not bwHoldingSpace then return end
+
+	if bwHumanoid.FloorMaterial ~= Enum.Material.Air then
+		if os.clock() - bwLastJump >= BW_JUMP_COOLDOWN then
+			bwLastJump = os.clock()
+			bwHumanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+end)
+
 -- Funções do ESP Box
 local function removerCaixaEsp(player)
 	if caixasEsp[player] then
@@ -610,11 +793,13 @@ end
 LocalPlayer.CharacterAdded:Connect(function(character)
 	criarCaixa()
 	setupFakeSlideCharacter(character)
+	setupBlockWalkCharacter(character)
 end)
 
 if LocalPlayer.Character then
 	criarCaixa()
 	setupFakeSlideCharacter(LocalPlayer.Character)
+	setupBlockWalkCharacter(LocalPlayer.Character)
 end
 
 -- Botão FPS Boost na seção MISC
@@ -717,6 +902,29 @@ addMiscButton("Hitboxes: OFF", function(btn, btnStroke)
 		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		ocultarTodasHitboxes()
+	end
+end)
+
+-- Botão Block walk na seção MISC
+addMiscButton("Block walk: OFF", function(btn, btnStroke)
+	blockWalkEnabled = not blockWalkEnabled
+
+	if blockWalkEnabled then
+		btn.Text = "Block walk: ON"
+		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btnStroke.Color = Color3.fromRGB(195, 130, 255)
+
+		if LocalPlayer.Character then
+			setupBlockWalkCharacter(LocalPlayer.Character)
+		end
+	else
+		btn.Text = "Block walk: OFF"
+		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btnStroke.Color = Color3.fromRGB(110, 45, 185)
+		bwHoldingSpace = false
+		bwHoldingQ = false
+		bwRunning = false
+		cleanupBlockWalkVelocity()
 	end
 end)
 
@@ -1016,6 +1224,24 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 		setEnabled(not enabled)
 	elseif input.KeyCode == Enum.KeyCode.B then
 		selectNearestPlayerIfUnselected()
+	end
+
+	if blockWalkEnabled then
+		if input.KeyCode == Enum.KeyCode.Space then
+			bwHoldingSpace = true
+		elseif input.KeyCode == BW_DASH_KEY and not bwHoldingQ then
+			bwHoldingQ = true
+			startBlockWalkLoop()
+		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Space then
+		bwHoldingSpace = false
+	elseif input.KeyCode == BW_DASH_KEY then
+		bwHoldingQ = false
+		cleanupBlockWalkVelocity()
 	end
 end)
 
