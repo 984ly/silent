@@ -974,18 +974,118 @@ addSlider("FOV", "", 30, 120, 120, 0, function(value)
 end)
 
 -- Loop do Anti delay
-task.spawn(function()
-	while task.wait(0.000005) do
-		if antiDelayEnabled then
-			for _, tecla in ipairs(antiDelayKeys) do
-				if UserInputService:IsKeyDown(tecla) then
-					VirtualInputManager:SendKeyEvent(true, tecla, false, game)
-					task.wait(0.0000001)
-					VirtualInputManager:SendKeyEvent(false, tecla, false, game)
-				end
-			end
-		end
-	end
+
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+
+local velocidade = 100
+local duracao = 1.3
+local forcaPulo = 55
+local cooldown = 0.8
+
+local ativo = false
+local ativacaoID = 0
+local podePular = true
+
+local function ativar()
+    ativacaoID += 1
+    local meuID = ativacaoID
+
+    ativo = true
+
+    task.delay(duracao, function()
+        if ativacaoID == meuID then
+            ativo = false
+        end
+    end)
+end
+
+UIS.InputBegan:Connect(function(input, gp)
+    if gp then return end
+
+    if input.KeyCode == Enum.KeyCode.E
+    or input.KeyCode == Enum.KeyCode.R
+    or input.KeyCode == Enum.KeyCode.F
+    or input.KeyCode == Enum.KeyCode.C then
+        ativar()
+    end
+
+    -- Pulo simulado
+    if input.KeyCode == Enum.KeyCode.Space and ativo and podePular then
+        local character = player.Character
+        if not character then return end
+
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        local hrp = character:FindFirstChild("HumanoidRootPart")
+
+        if not humanoid or not hrp then return end
+
+        if humanoid.FloorMaterial ~= Enum.Material.Air then
+            podePular = false
+
+            local atual = hrp.AssemblyLinearVelocity
+
+            hrp.AssemblyLinearVelocity = Vector3.new(
+                atual.X,
+                forcaPulo,
+                atual.Z
+            )
+
+            task.delay(cooldown, function()
+                podePular = true
+            end)
+        end
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    local character = player.Character
+    if not character then return end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+
+    if not humanoid or not hrp then return end
+
+    if humanoid.FloorMaterial ~= Enum.Material.Air then
+        podePular = true
+    end
+
+    if not ativo then return end
+
+    local camera = workspace.CurrentCamera
+    local direcao = Vector3.zero
+
+    if UIS:IsKeyDown(Enum.KeyCode.W) then
+        direcao += camera.CFrame.LookVector
+    end
+
+    if UIS:IsKeyDown(Enum.KeyCode.S) then
+        direcao -= camera.CFrame.LookVector
+    end
+
+    if UIS:IsKeyDown(Enum.KeyCode.D) then
+        direcao += camera.CFrame.RightVector
+    end
+
+    if UIS:IsKeyDown(Enum.KeyCode.A) then
+        direcao -= camera.CFrame.RightVector
+    end
+
+    if direcao.Magnitude > 0 then
+        direcao = direcao.Unit
+
+        local atual = hrp.AssemblyLinearVelocity
+
+        hrp.AssemblyLinearVelocity = Vector3.new(
+            direcao.X * velocidade,
+            atual.Y,
+            direcao.Z * velocidade
+        )
+    end
 end)
 
 -- Detecção do Grab Aura GK baseada nos jogadores selecionados
