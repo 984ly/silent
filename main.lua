@@ -1393,10 +1393,13 @@ end
 Players.PlayerAdded:Connect(addPlayerToList)
 Players.PlayerRemoving:Connect(removePlayerFromList)
 
+local AUTO_PREDICT_DISTANCE = 135
+local AUTO_PREDICT_STUDS = 17
+
 local function getNearestSelectedTarget()
 	local Character = LocalPlayer.Character
 	local Root = Character and Character:FindFirstChild("HumanoidRootPart")
-	if not Root then return nil, nil end
+	if not Root then return nil, nil, math.huge end
 
 	local NearestRoot = nil
 	local ShortestDistance = math.huge
@@ -1416,16 +1419,22 @@ local function getNearestSelectedTarget()
 		end
 	end
 
-	return Root, NearestRoot
+	return Root, NearestRoot, ShortestDistance
 end
 
-local function getPredictedTargetPosition(targetRoot)
+local function getPredictedTargetPosition(targetRoot, distanceToTarget)
 	local velocity = targetRoot.AssemblyLinearVelocity
 	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
 
-	if horizontalVelocity.Magnitude > 0.05 and predictStuds > 0 then
+	-- Calcula o predict efetivo sem mutar predictStuds (valor do slider)
+	local activePredictStuds = predictStuds
+	if distanceToTarget and distanceToTarget <= AUTO_PREDICT_DISTANCE then
+		activePredictStuds = AUTO_PREDICT_STUDS
+	end
+
+	if horizontalVelocity.Magnitude > 0.05 and activePredictStuds > 0 then
 		local moveDirection = horizontalVelocity.Unit
-		return targetRoot.Position + (moveDirection * predictStuds)
+		return targetRoot.Position + (moveDirection * activePredictStuds)
 	end
 
 	return targetRoot.Position
@@ -1435,10 +1444,10 @@ while task.wait(0.000001) do
 	local m2Held = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 
 	if enabled and not m2Held then
-		local Root, TargetRoot = getNearestSelectedTarget()
+		local Root, TargetRoot, targetDistance = getNearestSelectedTarget()
 
 		if Root and TargetRoot then
-			local predictedPos = getPredictedTargetPosition(TargetRoot)
+			local predictedPos = getPredictedTargetPosition(TargetRoot, targetDistance)
 			local lookAtTarget = CFrame.lookAt(Root.Position, predictedPos)
 			local targetLookingAtMe = CFrame.lookAt(predictedPos, Root.Position)
 
