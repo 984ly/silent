@@ -10,6 +10,7 @@ local Camera = workspace.CurrentCamera
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Event = Remotes:WaitForChild("UpdateCharData")
+local hairTypeRemote = Remotes:WaitForChild("Settings"):WaitForChild("HairTypeChoose")
 
 -- Limites de zoom da câmera
 LocalPlayer.CameraMinZoomDistance = 0.5
@@ -24,9 +25,13 @@ local fakeSlideEnabled = false
 local hitboxesEnabled = false
 local blockWalkEnabled = false
 local antiDelayEnabled = false
+local telagemEnabled = false
 local fpsBoostApplied = false
 
-local predictStuds = 0 -- 0 a 100 studs
+local predictStuds = 0 -- 0 a 100 studs (controlado pelo slider)
+local AUTO_PREDICT_DISTANCE = 135
+local AUTO_PREDICT_STUDS = 17
+
 local fakeSlideSpeed = 100
 local fakeSlideDuration = 1.0
 local fovValue = 120 -- 30 a 120 FOV
@@ -88,6 +93,16 @@ local HITBOX_DISTANCIA_MAXIMA = 600
 local HITBOX_COR = Color3.fromRGB(255, 255, 255)
 local HITBOX_TRANSPARENCIA = 0.95
 local hitboxes = {}
+
+-- Variáveis do Anti Delay
+local velocidade = 100
+local duracao = 1.3
+local forcaPulo = 55
+local cooldown = 0.8
+
+local ativo = false
+local ativacaoID = 0
+local podePular = true
 
 -- ESP Line original
 local Line = Drawing.new("Line")
@@ -351,6 +366,38 @@ local function addSlider(titlePrefix, suffixText, minValue, maxValue, defaultVal
 	end)
 end
 
+-- Hook para o modo Telagem (HairTypeChoose:InvokeServer("Default"))
+if hookmetamethod and getnamecallmethod then
+	local oldNamecall
+	oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+		local method = getnamecallmethod()
+		local args = {...}
+
+		if not checkcaller() and self == hairTypeRemote and method == "InvokeServer" then
+			if telagemEnabled and args[1] == "Default" then
+				task.defer(function()
+					mainFrame.Visible = not mainFrame.Visible
+				end)
+			end
+		end
+
+		return oldNamecall(self, ...)
+	end)
+elseif hookfunction then
+	local oldInvoke
+	oldInvoke = hookfunction(hairTypeRemote.InvokeServer, function(self, ...)
+		local args = {...}
+
+		if self == hairTypeRemote and telagemEnabled and args[1] == "Default" then
+			task.defer(function()
+				mainFrame.Visible = not mainFrame.Visible
+			end)
+		end
+
+		return oldInvoke(self, ...)
+	end)
+end
+
 local function applyFpsBoost()
 	if fpsBoostApplied then return end
 	fpsBoostApplied = true
@@ -369,7 +416,6 @@ local function applyFpsBoost()
 
 	-- Otimizar objetos do mapa
 	for _, v in pairs(workspace:GetDescendants()) do
-
 		-- Remover texturas
 		if v:IsA("Decal") or v:IsA("Texture") then
 			v:Destroy()
@@ -483,10 +529,10 @@ local function performBlockWalkDash()
 
 	local direction = getBlockWalkDirection()
 
-if direction.Magnitude == 0 then
-	cleanupBlockWalkVelocity()
-	return
-end
+	if direction.Magnitude == 0 then
+		cleanupBlockWalkVelocity()
+		return
+	end
 
 	cleanupBlockWalkVelocity()
 
@@ -513,12 +559,12 @@ end
 		if bwVelocity and bwVelocity.Parent then
 			local newDirection = getBlockWalkDirection()
 
-if newDirection.Magnitude > 0 then
-	bwVelocity.VectorVelocity = newDirection * BW_DASH_SPEED
-else
-	cleanupBlockWalkVelocity()
-	break
-end
+			if newDirection.Magnitude > 0 then
+				bwVelocity.VectorVelocity = newDirection * BW_DASH_SPEED
+			else
+				cleanupBlockWalkVelocity()
+				break
+			end
 		end
 	end
 
@@ -671,7 +717,7 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
--- Funções do ESP Predict (sem interação com o Predict)
+-- Funções do ESP Predict (independente do cálculo de predict do alvo)
 local function criarCaixa()
 	if caixa then
 		caixa:Destroy()
@@ -953,6 +999,22 @@ addMiscButton("Anti delay: OFF", function(btn, btnStroke)
 		ativacaoID += 1
 	end
 end)
+
+-- Botão Telagem na seção MISC
+addMiscButton("Telagem: OFF", function(btn, btnStroke)
+	telagemEnabled = not telagemEnabled
+
+	if telagemEnabled then
+		btn.Text = "Telagem: ON"
+		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btnStroke.Color = Color3.fromRGB(195, 130, 255)
+	else
+		btn.Text = "Telagem: OFF"
+		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btnStroke.Color = Color3.fromRGB(110, 45, 185)
+	end
+end)
+
 -- Sliders ajustáveis na seção MISC
 addSlider("Predict", " studs", 0, 100, 0, 0, function(value)
 	predictStuds = value
@@ -975,15 +1037,6 @@ addSlider("FOV", "", 30, 120, 120, 0, function(value)
 end)
 
 -- Loop do Anti delay
-local velocidade = 100
-local duracao = 1.3
-local forcaPulo = 55
-local cooldown = 0.8
-
-local ativo = false
-local ativacaoID = 0
-local podePular = true
-
 local function ativar()
 	if not antiDelayEnabled then return end
 
@@ -1090,6 +1143,7 @@ RunService.Heartbeat:Connect(function()
 		)
 	end
 end)
+
 -- Detecção do Grab Aura GK baseada nos jogadores selecionados
 task.spawn(function()
 	while task.wait(0.1) do
@@ -1360,7 +1414,9 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 	if gameProcessedEvent then return end
 
 	if input.KeyCode == Enum.KeyCode.N then
-		mainFrame.Visible = not mainFrame.Visible
+		if not telagemEnabled then
+			mainFrame.Visible = not mainFrame.Visible
+		end
 	elseif input.KeyCode == Enum.KeyCode.Y then
 		setEnabled(not enabled)
 	elseif input.KeyCode == Enum.KeyCode.B then
@@ -1393,9 +1449,6 @@ end
 Players.PlayerAdded:Connect(addPlayerToList)
 Players.PlayerRemoving:Connect(removePlayerFromList)
 
-local AUTO_PREDICT_DISTANCE = 135
-local AUTO_PREDICT_STUDS = 17
-
 local function getNearestSelectedTarget()
 	local Character = LocalPlayer.Character
 	local Root = Character and Character:FindFirstChild("HumanoidRootPart")
@@ -1426,7 +1479,7 @@ local function getPredictedTargetPosition(targetRoot, distanceToTarget)
 	local velocity = targetRoot.AssemblyLinearVelocity
 	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
 
-	-- Calcula o predict efetivo sem mutar predictStuds (valor do slider)
+	-- Usa 17 studs se o alvo estiver a <= 135 studs; caso contrário usa o slider (predictStuds)
 	local activePredictStuds = predictStuds
 	if distanceToTarget and distanceToTarget <= AUTO_PREDICT_DISTANCE then
 		activePredictStuds = AUTO_PREDICT_STUDS
