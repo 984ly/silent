@@ -1115,7 +1115,121 @@ addSlider("FOV", "", 30, 120, 120, 0, function(value)
 	end
 end)
 
--- Loop do Anti delay
+-- Funções de estado da UI e lista de jogadores
+local function setEnabled(state)
+	enabled = state
+	if enabled then
+		toggleButton.Text = "STATUS: ATIVADO"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(125, 38, 220)
+		toggleStroke.Color = Color3.fromRGB(205, 145, 255)
+	else
+		toggleButton.Text = "STATUS: DESATIVADO"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(28, 18, 42)
+		toggleStroke.Color = Color3.fromRGB(115, 45, 190)
+	end
+end
+
+local function refreshButtonVisual(userId)
+	local btn = playerButtons[userId]
+	if not btn then return end
+
+	if selectedUserIds[userId] then
+		btn.BackgroundColor3 = Color3.fromRGB(105, 32, 185)
+		btn.Text = "[X] " .. btn:GetAttribute("PlayerName")
+	else
+		btn.BackgroundColor3 = Color3.fromRGB(27, 20, 40)
+		btn.Text = "[  ] " .. btn:GetAttribute("PlayerName")
+	end
+end
+
+local function addPlayerToList(player)
+	if player == LocalPlayer or playerButtons[player.UserId] then return end
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 0, 30)
+	btn.TextColor3 = Color3.fromRGB(240, 232, 255)
+	btn.Font = Enum.Font.Gotham
+	btn.TextSize = 13
+	btn:SetAttribute("PlayerName", player.DisplayName .. " (@" .. player.Name .. ")")
+	btn.Parent = listFrame
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 5)
+	btnCorner.Parent = btn
+
+	local btnStroke = Instance.new("UIStroke")
+	btnStroke.Thickness = 1
+	btnStroke.Color = Color3.fromRGB(95, 40, 160)
+	btnStroke.Parent = btn
+
+	playerButtons[player.UserId] = btn
+	refreshButtonVisual(player.UserId)
+
+	btn.MouseButton1Click:Connect(function()
+		selectedUserIds[player.UserId] = not selectedUserIds[player.UserId] or nil
+		refreshButtonVisual(player.UserId)
+	end)
+end
+
+local function removePlayerFromList(player)
+	selectedUserIds[player.UserId] = nil
+	removerLinha(player)
+	removerCaixaEsp(player)
+	local btn = playerButtons[player.UserId]
+	if btn then
+		btn:Destroy()
+		playerButtons[player.UserId] = nil
+	end
+end
+
+local function getNearestPlayerOverall()
+	local Character = LocalPlayer.Character
+	local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+	if not Root then return nil end
+
+	local NearestPlayer = nil
+	local ShortestDistance = math.huge
+
+	for _, Player in ipairs(Players:GetPlayers()) do
+		if Player ~= LocalPlayer then
+			local TargetChar = Player.Character
+			local TargetRoot = TargetChar and TargetChar:FindFirstChild("HumanoidRootPart")
+
+			if TargetRoot then
+				local Distance = (Root.Position - TargetRoot.Position).Magnitude
+				if Distance < ShortestDistance then
+					ShortestDistance = Distance
+					NearestPlayer = Player
+				end
+			end
+		end
+	end
+
+	return NearestPlayer
+end
+
+local function selectNearestPlayerIfUnselected()
+	local nearestPlayer = getNearestPlayerOverall()
+	if not nearestPlayer then return end
+
+	if not selectedUserIds[nearestPlayer.UserId] then
+		selectedUserIds[nearestPlayer.UserId] = true
+		refreshButtonVisual(nearestPlayer.UserId)
+	end
+end
+
+toggleButton.MouseButton1Click:Connect(function()
+	setEnabled(not enabled)
+end)
+
+for _, player in ipairs(Players:GetPlayers()) do
+	addPlayerToList(player)
+end
+
+Players.PlayerAdded:Connect(addPlayerToList)
+Players.PlayerRemoving:Connect(removePlayerFromList)
+
+-- Loop do Anti delay e Followmouse
 local function ativar()
 	if not antiDelayEnabled then return end
 
@@ -1149,6 +1263,7 @@ local function isFollowMouseActive()
 	return isAnyFollowMouseKeyHeld() or (os.clock() <= followMouseUntil)
 end
 
+-- Única conexão centralizada de InputBegan e InputEnded
 UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then return end
 
@@ -1481,151 +1596,6 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 end)
-
-local function setEnabled(state)
-	enabled = state
-	if enabled then
-		toggleButton.Text = "STATUS: ATIVADO"
-		toggleButton.BackgroundColor3 = Color3.fromRGB(125, 38, 220)
-		toggleStroke.Color = Color3.fromRGB(205, 145, 255)
-	else
-		toggleButton.Text = "STATUS: DESATIVADO"
-		toggleButton.BackgroundColor3 = Color3.fromRGB(28, 18, 42)
-		toggleStroke.Color = Color3.fromRGB(115, 45, 190)
-	end
-end
-
-local function refreshButtonVisual(userId)
-	local btn = playerButtons[userId]
-	if not btn then return end
-
-	if selectedUserIds[userId] then
-		btn.BackgroundColor3 = Color3.fromRGB(105, 32, 185)
-		btn.Text = "[X] " .. btn:GetAttribute("PlayerName")
-	else
-		btn.BackgroundColor3 = Color3.fromRGB(27, 20, 40)
-		btn.Text = "[  ] " .. btn:GetAttribute("PlayerName")
-	end
-end
-
-local function addPlayerToList(player)
-	if player == LocalPlayer or playerButtons[player.UserId] then return end
-
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, 0, 0, 30)
-	btn.TextColor3 = Color3.fromRGB(240, 232, 255)
-	btn.Font = Enum.Font.Gotham
-	btn.TextSize = 13
-	btn:SetAttribute("PlayerName", player.DisplayName .. " (@" .. player.Name .. ")")
-	btn.Parent = listFrame
-
-	local btnCorner = Instance.new("UICorner")
-	btnCorner.CornerRadius = UDim.new(0, 5)
-	btnCorner.Parent = btn
-
-	local btnStroke = Instance.new("UIStroke")
-	btnStroke.Thickness = 1
-	btnStroke.Color = Color3.fromRGB(95, 40, 160)
-	btnStroke.Parent = btn
-
-	playerButtons[player.UserId] = btn
-	refreshButtonVisual(player.UserId)
-
-	btn.MouseButton1Click:Connect(function()
-		selectedUserIds[player.UserId] = not selectedUserIds[player.UserId] or nil
-		refreshButtonVisual(player.UserId)
-	end)
-end
-
-local function removePlayerFromList(player)
-	selectedUserIds[player.UserId] = nil
-	removerLinha(player)
-	removerCaixaEsp(player)
-	local btn = playerButtons[player.UserId]
-	if btn then
-		btn:Destroy()
-		playerButtons[player.UserId] = nil
-	end
-end
-
-local function getNearestPlayerOverall()
-	local Character = LocalPlayer.Character
-	local Root = Character and Character:FindFirstChild("HumanoidRootPart")
-	if not Root then return nil end
-
-	local NearestPlayer = nil
-	local ShortestDistance = math.huge
-
-	for _, Player in ipairs(Players:GetPlayers()) do
-		if Player ~= LocalPlayer then
-			local TargetChar = Player.Character
-			local TargetRoot = TargetChar and TargetChar:FindFirstChild("HumanoidRootPart")
-
-			if TargetRoot then
-				local Distance = (Root.Position - TargetRoot.Position).Magnitude
-				if Distance < ShortestDistance then
-					ShortestDistance = Distance
-					NearestPlayer = Player
-				end
-			end
-		end
-	end
-
-	return NearestPlayer
-end
-
-local function selectNearestPlayerIfUnselected()
-	local nearestPlayer = getNearestPlayerOverall()
-	if not nearestPlayer then return end
-
-	if not selectedUserIds[nearestPlayer.UserId] then
-		selectedUserIds[nearestPlayer.UserId] = true
-		refreshButtonVisual(nearestPlayer.UserId)
-	end
-end
-
-toggleButton.MouseButton1Click:Connect(function()
-	setEnabled(not enabled)
-end)
-
-UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
-	if gameProcessedEvent then return end
-
-	if input.KeyCode == Enum.KeyCode.N then
-		if not telagemEnabled then
-			mainFrame.Visible = not mainFrame.Visible
-		end
-	elseif input.KeyCode == Enum.KeyCode.Y then
-		setEnabled(not enabled)
-	elseif input.KeyCode == Enum.KeyCode.B then
-		selectNearestPlayerIfUnselected()
-	end
-
-	if blockWalkEnabled then
-		if input.KeyCode == Enum.KeyCode.Space then
-			bwHoldingSpace = true
-		elseif input.KeyCode == BW_DASH_KEY and not bwHoldingQ then
-			bwHoldingQ = true
-			startBlockWalkLoop()
-		end
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.Space then
-		bwHoldingSpace = false
-	elseif input.KeyCode == BW_DASH_KEY then
-		bwHoldingQ = false
-		cleanupBlockWalkVelocity()
-	end
-end)
-
-for _, player in ipairs(Players:GetPlayers()) do
-	addPlayerToList(player)
-end
-
-Players.PlayerAdded:Connect(addPlayerToList)
-Players.PlayerRemoving:Connect(removePlayerFromList)
 
 local function isTargetInsideFovCircle(targetRoot)
 	if not fovCircleEnabled then
