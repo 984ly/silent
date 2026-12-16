@@ -26,7 +26,12 @@ local hitboxesEnabled = false
 local blockWalkEnabled = false
 local antiDelayEnabled = false
 local telagemEnabled = false
+local fovCircleEnabled = false
+local fovCircleVisible = true
+local followMouseEnabled = false
 local fpsBoostApplied = false
+
+local fovCircleRadius = 120 -- raio em pixels na tela
 
 local predictStuds = 0 -- 0 a 100 studs (controlado pelo slider)
 local AUTO_PREDICT_DISTANCE = 135
@@ -36,6 +41,17 @@ local fakeSlideSpeed = 100
 local fakeSlideDuration = 1.0
 local fovValue = 120 -- 30 a 120 FOV
 local GRAB_AURA_DISTANCE = 60
+
+-- Configurações do Followmouse
+local FOLLOW_MOUSE_DURATION = 0.5
+local followMouseKeys = {
+	[Enum.KeyCode.E] = true,
+	[Enum.KeyCode.R] = true,
+	[Enum.KeyCode.F] = true,
+	[Enum.KeyCode.C] = true,
+}
+local heldFollowMouseKeys = {}
+local followMouseUntil = 0
 
 local antiDelayKeys = {
 	Enum.KeyCode.E,
@@ -110,6 +126,15 @@ Line.Thickness = 3
 Line.Color = Color3.fromRGB(128, 0, 128)
 Line.Transparency = 1
 Line.Visible = false
+
+-- FOV Circle
+local fovCircle = Drawing.new("Circle")
+fovCircle.Thickness = 2
+fovCircle.NumSides = 64
+fovCircle.Color = Color3.fromRGB(175, 110, 250)
+fovCircle.Transparency = 1
+fovCircle.Filled = false
+fovCircle.Visible = false
 
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "984lyMenuUI"
@@ -1015,6 +1040,60 @@ addMiscButton("Telagem: OFF", function(btn, btnStroke)
 	end
 end)
 
+-- Botão FOV Circle (ativa/desativa filtragem pelo raio e controle do FOV Circle)
+addMiscButton("FOV Circle: OFF", function(btn, btnStroke)
+	fovCircleEnabled = not fovCircleEnabled
+
+	if fovCircleEnabled then
+		btn.Text = "FOV Circle: ON"
+		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btnStroke.Color = Color3.fromRGB(195, 130, 255)
+	else
+		btn.Text = "FOV Circle: OFF"
+		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btnStroke.Color = Color3.fromRGB(110, 45, 185)
+		fovCircle.Visible = false
+	end
+end)
+
+-- Botão FOV Circle Visível (mostra ou oculta o círculo na tela)
+addMiscButton("FOV Circle Visível: ON", function(btn, btnStroke)
+	fovCircleVisible = not fovCircleVisible
+
+	if fovCircleVisible then
+		btn.Text = "FOV Circle Visível: ON"
+		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btnStroke.Color = Color3.fromRGB(195, 130, 255)
+	else
+		btn.Text = "FOV Circle Visível: OFF"
+		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btnStroke.Color = Color3.fromRGB(110, 45, 185)
+		fovCircle.Visible = false
+	end
+end)
+
+-- Botão Followmouse na seção MISC
+addMiscButton("Followmouse: OFF", function(btn, btnStroke)
+	followMouseEnabled = not followMouseEnabled
+
+	if followMouseEnabled then
+		btn.Text = "Followmouse: ON"
+		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btnStroke.Color = Color3.fromRGB(195, 130, 255)
+	else
+		btn.Text = "Followmouse: OFF"
+		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btnStroke.Color = Color3.fromRGB(110, 45, 185)
+		followMouseUntil = 0
+		table.clear(heldFollowMouseKeys)
+	end
+end)
+
+-- Slider para alterar o tamanho (raio) do FOV Circle
+addSlider("FOV Circle Size", "px", 20, 400, fovCircleRadius, 0, function(value)
+	fovCircleRadius = value
+end)
+
 -- Sliders ajustáveis na seção MISC
 addSlider("Predict", " studs", 0, 100, 0, 0, function(value)
 	predictStuds = value
@@ -1052,18 +1131,45 @@ local function ativar()
 	end)
 end
 
-UserInputService.InputBegan:Connect(function(input, gp)
-	if gp or not antiDelayEnabled then return end
+local function isAnyFollowMouseKeyHeld()
+	for keyCode, isHeld in pairs(heldFollowMouseKeys) do
+		if isHeld and UserInputService:IsKeyDown(keyCode) then
+			return true
+		elseif isHeld then
+			heldFollowMouseKeys[keyCode] = nil
+		end
+	end
+	return false
+end
 
-	if input.KeyCode == Enum.KeyCode.E
-	or input.KeyCode == Enum.KeyCode.R
-	or input.KeyCode == Enum.KeyCode.F
-	or input.KeyCode == Enum.KeyCode.C then
+local function isFollowMouseActive()
+	if not followMouseEnabled then
+		return false
+	end
+	return isAnyFollowMouseKeyHeld() or (os.clock() <= followMouseUntil)
+end
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+
+	if followMouseKeys[input.KeyCode] then
+		heldFollowMouseKeys[input.KeyCode] = true
+		if followMouseEnabled then
+			followMouseUntil = os.clock() + FOLLOW_MOUSE_DURATION
+		end
+	end
+
+	if antiDelayEnabled and (
+		input.KeyCode == Enum.KeyCode.E
+		or input.KeyCode == Enum.KeyCode.R
+		or input.KeyCode == Enum.KeyCode.F
+		or input.KeyCode == Enum.KeyCode.C
+	) then
 		ativar()
 	end
 
 	-- Pulo simulado
-	if input.KeyCode == Enum.KeyCode.Space and ativo and podePular then
+	if antiDelayEnabled and input.KeyCode == Enum.KeyCode.Space and ativo and podePular then
 		local character = LocalPlayer.Character
 		if not character then return end
 
@@ -1087,6 +1193,38 @@ UserInputService.InputBegan:Connect(function(input, gp)
 				podePular = true
 			end)
 		end
+	end
+
+	if input.KeyCode == Enum.KeyCode.N then
+		if not telagemEnabled then
+			mainFrame.Visible = not mainFrame.Visible
+		end
+	elseif input.KeyCode == Enum.KeyCode.Y then
+		setEnabled(not enabled)
+	elseif input.KeyCode == Enum.KeyCode.B then
+		selectNearestPlayerIfUnselected()
+	end
+
+	if blockWalkEnabled then
+		if input.KeyCode == Enum.KeyCode.Space then
+			bwHoldingSpace = true
+		elseif input.KeyCode == BW_DASH_KEY and not bwHoldingQ then
+			bwHoldingQ = true
+			startBlockWalkLoop()
+		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if followMouseKeys[input.KeyCode] then
+		heldFollowMouseKeys[input.KeyCode] = nil
+	end
+
+	if input.KeyCode == Enum.KeyCode.Space then
+		bwHoldingSpace = false
+	elseif input.KeyCode == BW_DASH_KEY then
+		bwHoldingQ = false
+		cleanupBlockWalkVelocity()
 	end
 end)
 
@@ -1178,11 +1316,52 @@ task.spawn(function()
 	end
 end)
 
--- Loop visual do Esp line, esp box, Esp predict e FOV
+local function getNearestSelectedRootFromCharacter(myRoot)
+	local closestRoot = nil
+	local shortestDistance = math.huge
+
+	for _, otherPlayer in ipairs(Players:GetPlayers()) do
+		if otherPlayer ~= LocalPlayer and selectedUserIds[otherPlayer.UserId] then
+			local otherCharacter = otherPlayer.Character
+			local otherRoot = otherCharacter and otherCharacter:FindFirstChild("HumanoidRootPart")
+
+			if otherRoot then
+				local distance = (myRoot.Position - otherRoot.Position).Magnitude
+				if distance < shortestDistance then
+					shortestDistance = distance
+					closestRoot = otherRoot
+				end
+			end
+		end
+	end
+
+	return closestRoot, shortestDistance
+end
+
+-- Loop visual e de orientação (Followmouse, FOV Circle, Esp line, esp box, Esp predict e FOV)
 RunService.RenderStepped:Connect(function()
 	local activeCamera = workspace.CurrentCamera or Camera
 	local meuCharacter = LocalPlayer.Character
 	local minhaRoot = meuCharacter and meuCharacter:FindFirstChild("HumanoidRootPart")
+	local mousePos = UserInputService:GetMouseLocation()
+
+	if minhaRoot and isFollowMouseActive() then
+		local closestSelectedRoot = getNearestSelectedRootFromCharacter(minhaRoot)
+		if closestSelectedRoot then
+			minhaRoot.CFrame = CFrame.lookAt(
+				minhaRoot.Position,
+				Vector3.new(closestSelectedRoot.Position.X, minhaRoot.Position.Y, closestSelectedRoot.Position.Z)
+			)
+		end
+	end
+
+	if fovCircleEnabled and fovCircleVisible then
+		fovCircle.Position = mousePos
+		fovCircle.Radius = fovCircleRadius
+		fovCircle.Visible = true
+	else
+		fovCircle.Visible = false
+	end
 
 	if activeCamera and activeCamera.FieldOfView ~= fovValue then
 		activeCamera.FieldOfView = fovValue
@@ -1190,7 +1369,6 @@ RunService.RenderStepped:Connect(function()
 
 	-- Atualiza Esp line seguindo a ordem de Players:GetPlayers() para selecionados
 	if espLineEnabled and activeCamera then
-		local mousePos = UserInputService:GetMouseLocation()
 		local closestPlayer = nil
 		local shortestDistance = math.huge
 
@@ -1449,6 +1627,26 @@ end
 Players.PlayerAdded:Connect(addPlayerToList)
 Players.PlayerRemoving:Connect(removePlayerFromList)
 
+local function isTargetInsideFovCircle(targetRoot)
+	if not fovCircleEnabled then
+		return true
+	end
+
+	local activeCamera = workspace.CurrentCamera or Camera
+	if not activeCamera then
+		return false
+	end
+
+	local screenPos, onScreen = activeCamera:WorldToViewportPoint(targetRoot.Position)
+	if not onScreen then
+		return false
+	end
+
+	local mousePos = UserInputService:GetMouseLocation()
+	local screenDelta = Vector2.new(screenPos.X - mousePos.X, screenPos.Y - mousePos.Y)
+	return screenDelta.Magnitude <= fovCircleRadius
+end
+
 local function getNearestSelectedTarget()
 	local Character = LocalPlayer.Character
 	local Root = Character and Character:FindFirstChild("HumanoidRootPart")
@@ -1462,7 +1660,7 @@ local function getNearestSelectedTarget()
 			local TargetChar = Player.Character
 			local TargetRoot = TargetChar and TargetChar:FindFirstChild("HumanoidRootPart")
 
-			if TargetRoot then
+			if TargetRoot and isTargetInsideFovCircle(TargetRoot) then
 				local Distance = (Root.Position - TargetRoot.Position).Magnitude
 				if Distance < ShortestDistance then
 					ShortestDistance = Distance
