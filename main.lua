@@ -20,11 +20,8 @@ local enabled = false
 local grabAuraEnabled = false
 local espPredictEnabled = false
 local espLineEnabled = false
-local espBoxEnabled = false
 local fakeSlideEnabled = false
 local hitboxesEnabled = false
-local blockWalkEnabled = false
-local antiDelayEnabled = false
 local telagemEnabled = false
 local fovCircleEnabled = false
 local fovCircleVisible = true
@@ -53,38 +50,13 @@ local followMouseKeys = {
 local heldFollowMouseKeys = {}
 local followMouseUntil = 0
 
-local antiDelayKeys = {
-	Enum.KeyCode.E,
-	Enum.KeyCode.R,
-	Enum.KeyCode.F,
-	Enum.KeyCode.C,
-	Enum.KeyCode.G
-}
-
 local selectedUserIds = {} -- [userId] = true
 local playerButtons = {} -- [userId] = TextButton
 
--- Referências do Fake Slide ativo
+-- Referências do Fake Slide ativo e conexões de personagem
 local activeSlideConnection = nil
 local activeSlideResetFn = nil
-
--- Configurações e estados do Block Walk
-local BW_JUMP_POWER = 50
-local BW_JUMP_COOLDOWN = 0.1
-local BW_DASH_DURATION = 0.4
-local BW_DASH_DISTANCE = 42
-local BW_DASH_SPEED = BW_DASH_DISTANCE / BW_DASH_DURATION
-local BW_DASH_KEY = Enum.KeyCode.Q
-
-local bwHumanoid
-local bwRoot
-local bwAttachment
-local bwVelocity
-
-local bwHoldingSpace = false
-local bwHoldingQ = false
-local bwRunning = false
-local bwLastJump = 0
+local fakeSlideStateConn = nil
 
 -- Configurações do ESP Predict
 local DISTANCIA_MAXIMA = 300
@@ -98,27 +70,16 @@ local caixa
 
 local raycastParams = RaycastParams.new()
 raycastParams.FilterType = Enum.RaycastFilterType.Exclude
-
--- Configurações do ESP Box
-local ESP_BOX_DISTANCIA = 800
-local ESP_BOX_TAMANHO = Vector3.new(10, 10, 10)
-local caixasEsp = {}
+local espIgnoreInstances = {}
+local lastRaycastFilterRebuild = 0
+local RAYCAST_FILTER_INTERVAL = 0.5
 
 -- Configurações do HITBOXES
 local HITBOX_DISTANCIA_MAXIMA = 600
 local HITBOX_COR = Color3.fromRGB(255, 255, 255)
 local HITBOX_TRANSPARENCIA = 0.95
 local hitboxes = {}
-
--- Variáveis do Anti Delay
-local velocidade = 100
-local duracao = 1.3
-local forcaPulo = 55
-local cooldown = 0.8
-
-local ativo = false
-local ativacaoID = 0
-local podePular = true
+local hitboxTrackedParts = {}
 
 -- ESP Line original
 local Line = Drawing.new("Line")
@@ -389,6 +350,8 @@ local function addSlider(titlePrefix, suffixText, minValue, maxValue, defaultVal
 			mainFrame.Active = true
 		end
 	end)
+
+	return container
 end
 
 -- Hook para o modo Telagem (HairTypeChoose:InvokeServer("Default"))
@@ -427,36 +390,24 @@ local function applyFpsBoost()
 	if fpsBoostApplied then return end
 	fpsBoostApplied = true
 
-	-- Configurações gráficas
 	Lighting.GlobalShadows = false
 	Lighting.FogEnd = 100000
 	Lighting.Brightness = 1
 
-	-- Remover efeitos de iluminação
-	for _, v in pairs(Lighting:GetChildren()) do
+	for _, v in ipairs(Lighting:GetChildren()) do
 		if v:IsA("PostEffect") then
 			v.Enabled = false
 		end
 	end
 
-	-- Otimizar objetos do mapa
-	for _, v in pairs(workspace:GetDescendants()) do
-		-- Remover texturas
+	for _, v in ipairs(workspace:GetDescendants()) do
 		if v:IsA("Decal") or v:IsA("Texture") then
 			v:Destroy()
-		end
-
-		-- Simplificar materiais
-		if v:IsA("BasePart") then
+		elseif v:IsA("BasePart") then
 			v.Material = Enum.Material.SmoothPlastic
 			v.CastShadow = false
 			v.Reflectance = 0
-		end
-
-		-- Desativar partículas
-		if v:IsA("ParticleEmitter")
-		or v:IsA("Trail")
-		or v:IsA("Beam") then
+		elseif v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Beam") then
 			v.Enabled = false
 		end
 	end
@@ -464,208 +415,7 @@ local function applyFpsBoost()
 	print("FPS BOOSTER ATIVADO!")
 end
 
--- Funções do Block Walk
-local function cleanupBlockWalkVelocity()
-	if bwVelocity then
-		bwVelocity:Destroy()
-		bwVelocity = nil
-	end
-end
-
-local function setupBlockWalkCharacter(char)
-	bwHoldingSpace = false
-	bwHoldingQ = false
-	bwRunning = false
-	bwLastJump = 0
-
-	cleanupBlockWalkVelocity()
-	if bwAttachment then
-		bwAttachment:Destroy()
-		bwAttachment = nil
-	end
-
-	bwHumanoid = char:WaitForChild("Humanoid")
-	bwRoot = char:WaitForChild("HumanoidRootPart")
-
-	if blockWalkEnabled then
-		bwHumanoid.UseJumpPower = true
-		bwHumanoid.JumpPower = BW_JUMP_POWER
-	end
-
-	bwAttachment = Instance.new("Attachment")
-	bwAttachment.Parent = bwRoot
-end
-
-local function getBlockWalkDirection()
-	local activeCamera = workspace.CurrentCamera
-	if not activeCamera then
-		return Vector3.zero
-	end
-
-	local forward = Vector3.new(
-		activeCamera.CFrame.LookVector.X,
-		0,
-		activeCamera.CFrame.LookVector.Z
-	)
-
-	local right = Vector3.new(
-		activeCamera.CFrame.RightVector.X,
-		0,
-		activeCamera.CFrame.RightVector.Z
-	)
-
-	if forward.Magnitude > 0 then
-		forward = forward.Unit
-	end
-
-	if right.Magnitude > 0 then
-		right = right.Unit
-	end
-
-	local direction = Vector3.zero
-
-	if UserInputService:IsKeyDown(Enum.KeyCode.W) then
-		direction += forward
-	end
-
-	if UserInputService:IsKeyDown(Enum.KeyCode.S) then
-		direction -= forward
-	end
-
-	if UserInputService:IsKeyDown(Enum.KeyCode.D) then
-		direction += right
-	end
-
-	if UserInputService:IsKeyDown(Enum.KeyCode.A) then
-		direction -= right
-	end
-
-	if direction.Magnitude > 0 then
-		return direction.Unit
-	end
-
-	return Vector3.zero
-end
-
-local function performBlockWalkDash()
-	if not blockWalkEnabled then return end
-	if not bwRoot or not bwRoot.Parent then return end
-	if not bwAttachment or not bwAttachment.Parent then return end
-
-	local direction = getBlockWalkDirection()
-
-	if direction.Magnitude == 0 then
-		cleanupBlockWalkVelocity()
-		return
-	end
-
-	cleanupBlockWalkVelocity()
-
-	bwVelocity = Instance.new("LinearVelocity")
-	bwVelocity.Attachment0 = bwAttachment
-	bwVelocity.RelativeTo = Enum.ActuatorRelativeTo.World
-	bwVelocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-	bwVelocity.ForceLimitsEnabled = true
-	bwVelocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-	bwVelocity.MaxAxesForce = Vector3.new(100000, 0, 100000)
-	bwVelocity.VectorVelocity = direction * BW_DASH_SPEED
-	bwVelocity.Parent = bwRoot
-
-	local elapsed = 0
-
-	while elapsed < BW_DASH_DURATION do
-		if not blockWalkEnabled or not bwHoldingQ or not bwRoot or not bwRoot.Parent then
-			break
-		end
-
-		local dt = RunService.Heartbeat:Wait()
-		elapsed += dt
-
-		if bwVelocity and bwVelocity.Parent then
-			local newDirection = getBlockWalkDirection()
-
-			if newDirection.Magnitude > 0 then
-				bwVelocity.VectorVelocity = newDirection * BW_DASH_SPEED
-			else
-				cleanupBlockWalkVelocity()
-				break
-			end
-		end
-	end
-
-	cleanupBlockWalkVelocity()
-end
-
-local function startBlockWalkLoop()
-	if bwRunning or not blockWalkEnabled then
-		return
-	end
-
-	bwRunning = true
-
-	task.spawn(function()
-		while blockWalkEnabled and bwHoldingQ and bwRoot and bwRoot.Parent do
-			performBlockWalkDash()
-			RunService.Heartbeat:Wait()
-		end
-
-		bwRunning = false
-		cleanupBlockWalkVelocity()
-	end)
-end
-
--- Pulo contínuo do Block Walk
-RunService.Heartbeat:Connect(function()
-	if not blockWalkEnabled then return end
-	if not bwHumanoid or bwHumanoid.Health <= 0 then return end
-	if not bwHoldingSpace then return end
-
-	if bwHumanoid.FloorMaterial ~= Enum.Material.Air then
-		if os.clock() - bwLastJump >= BW_JUMP_COOLDOWN then
-			bwLastJump = os.clock()
-			bwHumanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-		end
-	end
-end)
-
--- Funções do ESP Box
-local function removerCaixaEsp(player)
-	if caixasEsp[player] then
-		caixasEsp[player]:Destroy()
-		caixasEsp[player] = nil
-	end
-end
-
-local function limparTodasCaixasEsp()
-	for player in pairs(caixasEsp) do
-		removerCaixaEsp(player)
-	end
-end
-
-local function criarCaixaEsp(player)
-	local box = Instance.new("Part")
-	box.Name = "HitboxVisual"
-	box.Size = ESP_BOX_TAMANHO
-	box.Color = Color3.fromRGB(0, 255, 0)
-	box.Transparency = 0.85
-	box.Material = Enum.Material.Neon
-	box.Anchored = true
-	box.CanCollide = false
-	box.CanTouch = false
-	box.CanQuery = false
-	box.CastShadow = false
-	box.Parent = workspace
-
-	local highlight = Instance.new("Highlight")
-	highlight.FillTransparency = 1
-	highlight.OutlineColor = Color3.fromRGB(0, 255, 0)
-	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-	highlight.Parent = box
-
-	caixasEsp[player] = box
-end
-
--- Funções do HITBOXES
+-- Funções do HITBOXES (com deduplicação por referência de parte)
 local function ocultarTodasHitboxes()
 	for _, dados in ipairs(hitboxes) do
 		if dados.Visual and dados.Visual.Parent then
@@ -675,11 +425,10 @@ local function ocultarTodasHitboxes()
 end
 
 local function visualizarHitbox(objeto)
-	if not objeto:IsA("BasePart") then
-		return
-	end
-
+	if not objeto:IsA("BasePart") then return end
+	if hitboxTrackedParts[objeto] then return end
 	if objeto:FindFirstChild("VisualHitbox") then
+		hitboxTrackedParts[objeto] = true
 		return
 	end
 
@@ -694,6 +443,7 @@ local function visualizarHitbox(objeto)
 	destaque.Visible = false
 	destaque.Parent = objeto
 
+	hitboxTrackedParts[objeto] = true
 	table.insert(hitboxes, {
 		Part = objeto,
 		Visual = destaque
@@ -733,16 +483,20 @@ RunService.Heartbeat:Connect(function()
 		local visual = dados.Visual
 
 		if not part or not part.Parent or not visual or not visual.Parent then
+			if part then hitboxTrackedParts[part] = nil end
 			table.remove(hitboxes, i)
 		else
 			local distancia = (root.Position - part.Position).Magnitude
-			visual.Size = part.Size
-			visual.Visible = distancia <= HITBOX_DISTANCIA_MAXIMA
+			local shouldShow = distancia <= HITBOX_DISTANCIA_MAXIMA
+			if shouldShow and visual.Size ~= part.Size then
+				visual.Size = part.Size
+			end
+			visual.Visible = shouldShow
 		end
 	end
 end)
 
--- Funções do ESP Predict (independente do cálculo de predict do alvo)
+-- Funções do ESP Predict
 local function criarCaixa()
 	if caixa then
 		caixa:Destroy()
@@ -757,6 +511,7 @@ local function criarCaixa()
 	caixa.CanTouch = false
 	caixa.CanQuery = true
 	caixa.Parent = workspace
+	lastRaycastFilterRebuild = 0
 end
 
 local function removerLinha(player)
@@ -786,9 +541,22 @@ local function criarLinha(player)
 	linha.Parent = workspace
 
 	linhas[player] = linha
+	lastRaycastFilterRebuild = 0
 end
 
--- Configuração do Fake Slide no personagem
+local function rebuildEspIgnoreFilter(extraCharacter)
+	table.clear(espIgnoreInstances)
+	if caixa then table.insert(espIgnoreInstances, caixa) end
+	for _, part in pairs(linhas) do
+		if part then table.insert(espIgnoreInstances, part) end
+	end
+	if extraCharacter then
+		table.insert(espIgnoreInstances, extraCharacter)
+	end
+	raycastParams.FilterDescendantsInstances = espIgnoreInstances
+end
+
+-- Configuração do Fake Slide no personagem (desconecta listener anterior no respawn)
 local function cancelActiveSlide()
 	if activeSlideConnection then
 		activeSlideConnection:Disconnect()
@@ -801,6 +569,10 @@ end
 
 local function setupFakeSlideCharacter(character)
 	cancelActiveSlide()
+	if fakeSlideStateConn then
+		fakeSlideStateConn:Disconnect()
+		fakeSlideStateConn = nil
+	end
 
 	local humanoid = character:WaitForChild("Humanoid")
 	local root = character:WaitForChild("HumanoidRootPart")
@@ -822,18 +594,13 @@ local function setupFakeSlideCharacter(character)
 
 	activeSlideResetFn = stopSlide
 
-	humanoid.StateChanged:Connect(function(_, newState)
+	fakeSlideStateConn = humanoid.StateChanged:Connect(function(_, newState)
 		if newState == Enum.HumanoidStateType.Jumping and fakeSlideEnabled and not sliding then
 			sliding = true
 
 			local startTime = os.clock()
 			local initialDirection = humanoid.MoveDirection
-
-			if initialDirection.Magnitude > 0.05 then
-				lastDirection = initialDirection.Unit
-			else
-				lastDirection = Vector3.zero
-			end
+			lastDirection = initialDirection.Magnitude > 0.05 and initialDirection.Unit or Vector3.zero
 
 			slideConnection = RunService.Heartbeat:Connect(function()
 				if not fakeSlideEnabled or not root.Parent or humanoid.Health <= 0 then
@@ -873,16 +640,31 @@ end
 LocalPlayer.CharacterAdded:Connect(function(character)
 	criarCaixa()
 	setupFakeSlideCharacter(character)
-	setupBlockWalkCharacter(character)
 end)
 
 if LocalPlayer.Character then
 	criarCaixa()
 	setupFakeSlideCharacter(LocalPlayer.Character)
-	setupBlockWalkCharacter(LocalPlayer.Character)
 end
 
--- Botão FPS Boost na seção MISC
+-- Referências dos sliders contextuais
+local slideSpeedSlider
+local slideDurationSlider
+local fovCircleSizeSlider
+
+local function refreshContextualSliders()
+	if slideSpeedSlider then
+		slideSpeedSlider.Visible = fakeSlideEnabled
+	end
+	if slideDurationSlider then
+		slideDurationSlider.Visible = fakeSlideEnabled
+	end
+	if fovCircleSizeSlider then
+		fovCircleSizeSlider.Visible = fovCircleEnabled
+	end
+end
+
+-- Botões da seção MISC
 addMiscButton("FPS Boost", function(btn, btnStroke)
 	applyFpsBoost()
 	btn.Text = "FPS Boost: Ativado"
@@ -890,10 +672,8 @@ addMiscButton("FPS Boost", function(btn, btnStroke)
 	btnStroke.Color = Color3.fromRGB(195, 130, 255)
 end)
 
--- Botão Grab Aura GK na seção MISC
 addMiscButton("Grab GK: OFF", function(btn, btnStroke)
 	grabAuraEnabled = not grabAuraEnabled
-
 	if grabAuraEnabled then
 		btn.Text = "Grab GK: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
@@ -905,10 +685,8 @@ addMiscButton("Grab GK: OFF", function(btn, btnStroke)
 	end
 end)
 
--- Botão Esp predict na seção MISC
 addMiscButton("Esp predict: OFF", function(btn, btnStroke)
 	espPredictEnabled = not espPredictEnabled
-
 	if espPredictEnabled then
 		btn.Text = "Esp predict: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
@@ -921,10 +699,8 @@ addMiscButton("Esp predict: OFF", function(btn, btnStroke)
 	end
 end)
 
--- Botão Esp line na seção MISC
 addMiscButton("Esp line: OFF", function(btn, btnStroke)
 	espLineEnabled = not espLineEnabled
-
 	if espLineEnabled then
 		btn.Text = "Esp line: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
@@ -937,26 +713,8 @@ addMiscButton("Esp line: OFF", function(btn, btnStroke)
 	end
 end)
 
--- Botão esp box na seção MISC
-addMiscButton("esp box: OFF", function(btn, btnStroke)
-	espBoxEnabled = not espBoxEnabled
-
-	if espBoxEnabled then
-		btn.Text = "esp box: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
-		btnStroke.Color = Color3.fromRGB(195, 130, 255)
-	else
-		btn.Text = "esp box: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
-		btnStroke.Color = Color3.fromRGB(110, 45, 185)
-		limparTodasCaixasEsp()
-	end
-end)
-
--- Botão Fake slide na seção MISC
 addMiscButton("Fake slide: OFF", function(btn, btnStroke)
 	fakeSlideEnabled = not fakeSlideEnabled
-
 	if fakeSlideEnabled then
 		btn.Text = "Fake slide: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
@@ -967,12 +725,11 @@ addMiscButton("Fake slide: OFF", function(btn, btnStroke)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		cancelActiveSlide()
 	end
+	refreshContextualSliders()
 end)
 
--- Botão HITBOXES na seção MISC
 addMiscButton("Hitboxes: OFF", function(btn, btnStroke)
 	hitboxesEnabled = not hitboxesEnabled
-
 	if hitboxesEnabled then
 		btn.Text = "Hitboxes: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
@@ -985,50 +742,8 @@ addMiscButton("Hitboxes: OFF", function(btn, btnStroke)
 	end
 end)
 
--- Botão Block walk na seção MISC
-addMiscButton("Block walk: OFF", function(btn, btnStroke)
-	blockWalkEnabled = not blockWalkEnabled
-
-	if blockWalkEnabled then
-		btn.Text = "Block walk: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
-		btnStroke.Color = Color3.fromRGB(195, 130, 255)
-
-		if LocalPlayer.Character then
-			setupBlockWalkCharacter(LocalPlayer.Character)
-		end
-	else
-		btn.Text = "Block walk: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
-		btnStroke.Color = Color3.fromRGB(110, 45, 185)
-		bwHoldingSpace = false
-		bwHoldingQ = false
-		bwRunning = false
-		cleanupBlockWalkVelocity()
-	end
-end)
-
--- Botão Anti delay na seção MISC
-addMiscButton("Anti delay: OFF", function(btn, btnStroke)
-	antiDelayEnabled = not antiDelayEnabled
-
-	if antiDelayEnabled then
-		btn.Text = "Anti delay: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
-		btnStroke.Color = Color3.fromRGB(195, 130, 255)
-	else
-		btn.Text = "Anti delay: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
-		btnStroke.Color = Color3.fromRGB(110, 45, 185)
-		ativo = false
-		ativacaoID += 1
-	end
-end)
-
--- Botão Telagem na seção MISC
 addMiscButton("Telagem: OFF", function(btn, btnStroke)
 	telagemEnabled = not telagemEnabled
-
 	if telagemEnabled then
 		btn.Text = "Telagem: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
@@ -1040,10 +755,8 @@ addMiscButton("Telagem: OFF", function(btn, btnStroke)
 	end
 end)
 
--- Botão FOV Circle (ativa/desativa filtragem pelo raio e controle do FOV Circle)
 addMiscButton("FOV Circle: OFF", function(btn, btnStroke)
 	fovCircleEnabled = not fovCircleEnabled
-
 	if fovCircleEnabled then
 		btn.Text = "FOV Circle: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
@@ -1054,12 +767,11 @@ addMiscButton("FOV Circle: OFF", function(btn, btnStroke)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		fovCircle.Visible = false
 	end
+	refreshContextualSliders()
 end)
 
--- Botão FOV Circle Visível (mostra ou oculta o círculo na tela)
 addMiscButton("FOV Circle Visível: ON", function(btn, btnStroke)
 	fovCircleVisible = not fovCircleVisible
-
 	if fovCircleVisible then
 		btn.Text = "FOV Circle Visível: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
@@ -1072,10 +784,8 @@ addMiscButton("FOV Circle Visível: ON", function(btn, btnStroke)
 	end
 end)
 
--- Botão Followmouse na seção MISC
 addMiscButton("Followmouse: OFF", function(btn, btnStroke)
 	followMouseEnabled = not followMouseEnabled
-
 	if followMouseEnabled then
 		btn.Text = "Followmouse: ON"
 		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
@@ -1089,21 +799,19 @@ addMiscButton("Followmouse: OFF", function(btn, btnStroke)
 	end
 end)
 
--- Slider para alterar o tamanho (raio) do FOV Circle
-addSlider("FOV Circle Size", "px", 20, 400, fovCircleRadius, 0, function(value)
+fovCircleSizeSlider = addSlider("FOV Circle Size", "px", 20, 400, fovCircleRadius, 0, function(value)
 	fovCircleRadius = value
 end)
 
--- Sliders ajustáveis na seção MISC
 addSlider("Predict", " studs", 0, 100, 0, 0, function(value)
 	predictStuds = value
 end)
 
-addSlider("Slide Speed", "", 10, 250, 100, 0, function(value)
+slideSpeedSlider = addSlider("Slide Speed", "", 10, 250, 100, 0, function(value)
 	fakeSlideSpeed = value
 end)
 
-addSlider("Slide Duration", "s", 0.1, 3.0, 1.0, 1, function(value)
+slideDurationSlider = addSlider("Slide Duration", "s", 0.1, 3.0, 1.0, 1, function(value)
 	fakeSlideDuration = value
 end)
 
@@ -1114,6 +822,8 @@ addSlider("FOV", "", 30, 120, 120, 0, function(value)
 		activeCamera.FieldOfView = fovValue
 	end
 end)
+
+refreshContextualSliders()
 
 -- Funções de estado da UI e lista de jogadores
 local function setEnabled(state)
@@ -1174,7 +884,6 @@ end
 local function removePlayerFromList(player)
 	selectedUserIds[player.UserId] = nil
 	removerLinha(player)
-	removerCaixaEsp(player)
 	local btn = playerButtons[player.UserId]
 	if btn then
 		btn:Destroy()
@@ -1194,7 +903,6 @@ local function getNearestPlayerOverall()
 		if Player ~= LocalPlayer then
 			local TargetChar = Player.Character
 			local TargetRoot = TargetChar and TargetChar:FindFirstChild("HumanoidRootPart")
-
 			if TargetRoot then
 				local Distance = (Root.Position - TargetRoot.Position).Magnitude
 				if Distance < ShortestDistance then
@@ -1229,22 +937,7 @@ end
 Players.PlayerAdded:Connect(addPlayerToList)
 Players.PlayerRemoving:Connect(removePlayerFromList)
 
--- Loop do Anti delay e Followmouse
-local function ativar()
-	if not antiDelayEnabled then return end
-
-	ativacaoID += 1
-	local meuID = ativacaoID
-
-	ativo = true
-
-	task.delay(duracao, function()
-		if ativacaoID == meuID or not antiDelayEnabled then
-			ativo = false
-		end
-	end)
-end
-
+-- Followmouse
 local function isAnyFollowMouseKeyHeld()
 	for keyCode, isHeld in pairs(heldFollowMouseKeys) do
 		if isHeld and UserInputService:IsKeyDown(keyCode) then
@@ -1257,13 +950,10 @@ local function isAnyFollowMouseKeyHeld()
 end
 
 local function isFollowMouseActive()
-	if not followMouseEnabled then
-		return false
-	end
+	if not followMouseEnabled then return false end
 	return isAnyFollowMouseKeyHeld() or (os.clock() <= followMouseUntil)
 end
 
--- Única conexão centralizada de InputBegan e InputEnded
 UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then return end
 
@@ -1271,42 +961,6 @@ UserInputService.InputBegan:Connect(function(input, gp)
 		heldFollowMouseKeys[input.KeyCode] = true
 		if followMouseEnabled then
 			followMouseUntil = os.clock() + FOLLOW_MOUSE_DURATION
-		end
-	end
-
-	if antiDelayEnabled and (
-		input.KeyCode == Enum.KeyCode.E
-		or input.KeyCode == Enum.KeyCode.R
-		or input.KeyCode == Enum.KeyCode.F
-		or input.KeyCode == Enum.KeyCode.C
-	) then
-		ativar()
-	end
-
-	-- Pulo simulado
-	if antiDelayEnabled and input.KeyCode == Enum.KeyCode.Space and ativo and podePular then
-		local character = LocalPlayer.Character
-		if not character then return end
-
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		local hrp = character:FindFirstChild("HumanoidRootPart")
-
-		if not humanoid or not hrp then return end
-
-		if humanoid.FloorMaterial ~= Enum.Material.Air then
-			podePular = false
-
-			local atual = hrp.AssemblyLinearVelocity
-
-			hrp.AssemblyLinearVelocity = Vector3.new(
-				atual.X,
-				forcaPulo,
-				atual.Z
-			)
-
-			task.delay(cooldown, function()
-				podePular = true
-			end)
 		end
 	end
 
@@ -1319,81 +973,11 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	elseif input.KeyCode == Enum.KeyCode.B then
 		selectNearestPlayerIfUnselected()
 	end
-
-	if blockWalkEnabled then
-		if input.KeyCode == Enum.KeyCode.Space then
-			bwHoldingSpace = true
-		elseif input.KeyCode == BW_DASH_KEY and not bwHoldingQ then
-			bwHoldingQ = true
-			startBlockWalkLoop()
-		end
-	end
 end)
 
 UserInputService.InputEnded:Connect(function(input)
 	if followMouseKeys[input.KeyCode] then
 		heldFollowMouseKeys[input.KeyCode] = nil
-	end
-
-	if input.KeyCode == Enum.KeyCode.Space then
-		bwHoldingSpace = false
-	elseif input.KeyCode == BW_DASH_KEY then
-		bwHoldingQ = false
-		cleanupBlockWalkVelocity()
-	end
-end)
-
-RunService.Heartbeat:Connect(function()
-	if not antiDelayEnabled then
-		ativo = false
-		return
-	end
-
-	local character = LocalPlayer.Character
-	if not character then return end
-
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	local hrp = character:FindFirstChild("HumanoidRootPart")
-
-	if not humanoid or not hrp then return end
-
-	if humanoid.FloorMaterial ~= Enum.Material.Air then
-		podePular = true
-	end
-
-	if not ativo then return end
-
-	local camera = workspace.CurrentCamera
-	if not camera then return end
-
-	local direcao = Vector3.zero
-
-	if UserInputService:IsKeyDown(Enum.KeyCode.W) then
-		direcao += camera.CFrame.LookVector
-	end
-
-	if UserInputService:IsKeyDown(Enum.KeyCode.S) then
-		direcao -= camera.CFrame.LookVector
-	end
-
-	if UserInputService:IsKeyDown(Enum.KeyCode.D) then
-		direcao += camera.CFrame.RightVector
-	end
-
-	if UserInputService:IsKeyDown(Enum.KeyCode.A) then
-		direcao -= camera.CFrame.RightVector
-	end
-
-	if direcao.Magnitude > 0 then
-		direcao = direcao.Unit
-
-		local atual = hrp.AssemblyLinearVelocity
-
-		hrp.AssemblyLinearVelocity = Vector3.new(
-			direcao.X * velocidade,
-			atual.Y,
-			direcao.Z * velocidade
-		)
 	end
 end)
 
@@ -1410,13 +994,9 @@ task.spawn(function()
 					if Player ~= LocalPlayer and selectedUserIds[Player.UserId] then
 						local TargetCharacter = Player.Character
 						local TargetRoot = TargetCharacter and TargetCharacter:FindFirstChild("HumanoidRootPart")
-
-						if TargetRoot then
-							local Distance = (MyRoot.Position - TargetRoot.Position).Magnitude
-							if Distance <= GRAB_AURA_DISTANCE then
-								PlayerNearby = true
-								break
-							end
+						if TargetRoot and (MyRoot.Position - TargetRoot.Position).Magnitude <= GRAB_AURA_DISTANCE then
+							PlayerNearby = true
+							break
 						end
 					end
 				end
@@ -1439,7 +1019,6 @@ local function getNearestSelectedRootFromCharacter(myRoot)
 		if otherPlayer ~= LocalPlayer and selectedUserIds[otherPlayer.UserId] then
 			local otherCharacter = otherPlayer.Character
 			local otherRoot = otherCharacter and otherCharacter:FindFirstChild("HumanoidRootPart")
-
 			if otherRoot then
 				local distance = (myRoot.Position - otherRoot.Position).Magnitude
 				if distance < shortestDistance then
@@ -1453,7 +1032,7 @@ local function getNearestSelectedRootFromCharacter(myRoot)
 	return closestRoot, shortestDistance
 end
 
--- Loop visual e de orientação (Followmouse, FOV Circle, Esp line, esp box, Esp predict e FOV)
+-- Loop visual e de orientação
 RunService.RenderStepped:Connect(function()
 	local activeCamera = workspace.CurrentCamera or Camera
 	local meuCharacter = LocalPlayer.Character
@@ -1482,7 +1061,7 @@ RunService.RenderStepped:Connect(function()
 		activeCamera.FieldOfView = fovValue
 	end
 
-	-- Atualiza Esp line seguindo a ordem de Players:GetPlayers() para selecionados
+	-- Atualiza Esp line
 	if espLineEnabled and activeCamera then
 		local closestPlayer = nil
 		local shortestDistance = math.huge
@@ -1494,11 +1073,9 @@ RunService.RenderStepped:Connect(function()
 
 				if humanoid and humanoid.Health > 0 and root then
 					local screenPos, onScreen = activeCamera:WorldToViewportPoint(root.Position)
-
 					if onScreen then
 						local playerPos = Vector2.new(screenPos.X, screenPos.Y)
 						local distance = (mousePos - playerPos).Magnitude
-
 						if distance < shortestDistance then
 							shortestDistance = distance
 							closestPlayer = playerPos
@@ -1521,31 +1098,7 @@ RunService.RenderStepped:Connect(function()
 
 	if not minhaRoot then
 		limparTodasLinhas()
-		limparTodasCaixasEsp()
 		return
-	end
-
-	-- Atualiza esp box apenas para jogadores selecionados
-	if espBoxEnabled then
-		for _, player in ipairs(Players:GetPlayers()) do
-			if player ~= LocalPlayer and selectedUserIds[player.UserId] then
-				local character = player.Character
-				local root = character and character:FindFirstChild("HumanoidRootPart")
-
-				if root and (root.Position - minhaRoot.Position).Magnitude <= ESP_BOX_DISTANCIA then
-					if not caixasEsp[player] then
-						criarCaixaEsp(player)
-					end
-					caixasEsp[player].CFrame = root.CFrame
-				else
-					removerCaixaEsp(player)
-				end
-			else
-				removerCaixaEsp(player)
-			end
-		end
-	else
-		limparTodasCaixasEsp()
 	end
 
 	-- Atualiza Esp predict
@@ -1558,6 +1111,12 @@ RunService.RenderStepped:Connect(function()
 		caixa.CFrame = minhaRoot.CFrame
 	end
 
+	local now = os.clock()
+	if now - lastRaycastFilterRebuild >= RAYCAST_FILTER_INTERVAL then
+		lastRaycastFilterRebuild = now
+		rebuildEspIgnoreFilter(meuCharacter)
+	end
+
 	for _, player in ipairs(Players:GetPlayers()) do
 		if player ~= LocalPlayer and selectedUserIds[player.UserId] then
 			local character = player.Character
@@ -1566,7 +1125,6 @@ RunService.RenderStepped:Connect(function()
 
 			if root and humanoid and humanoid.Health > 0 then
 				local distancia = (root.Position - minhaRoot.Position).Magnitude
-
 				if distancia <= DISTANCIA_MAXIMA then
 					if not linhas[player] then
 						criarLinha(player)
@@ -1575,8 +1133,6 @@ RunService.RenderStepped:Connect(function()
 					local linha = linhas[player]
 					local origem = root.Position
 					local direcao = root.CFrame.LookVector * ALCANCE_LINHA
-
-					raycastParams.FilterDescendantsInstances = {character}
 
 					local resultado = workspace:Raycast(origem, direcao, raycastParams)
 					local destino = resultado and resultado.Position or (origem + direcao)
@@ -1598,19 +1154,13 @@ RunService.RenderStepped:Connect(function()
 end)
 
 local function isTargetInsideFovCircle(targetRoot)
-	if not fovCircleEnabled then
-		return true
-	end
+	if not fovCircleEnabled then return true end
 
 	local activeCamera = workspace.CurrentCamera or Camera
-	if not activeCamera then
-		return false
-	end
+	if not activeCamera then return false end
 
 	local screenPos, onScreen = activeCamera:WorldToViewportPoint(targetRoot.Position)
-	if not onScreen then
-		return false
-	end
+	if not onScreen then return false end
 
 	local mousePos = UserInputService:GetMouseLocation()
 	local screenDelta = Vector2.new(screenPos.X - mousePos.X, screenPos.Y - mousePos.Y)
@@ -1629,7 +1179,6 @@ local function getNearestSelectedTarget()
 		if Player ~= LocalPlayer and selectedUserIds[Player.UserId] then
 			local TargetChar = Player.Character
 			local TargetRoot = TargetChar and TargetChar:FindFirstChild("HumanoidRootPart")
-
 			if TargetRoot and isTargetInsideFovCircle(TargetRoot) then
 				local Distance = (Root.Position - TargetRoot.Position).Magnitude
 				if Distance < ShortestDistance then
@@ -1647,7 +1196,6 @@ local function getPredictedTargetPosition(targetRoot, distanceToTarget)
 	local velocity = targetRoot.AssemblyLinearVelocity
 	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
 
-	-- Usa 17 studs se o alvo estiver a <= 135 studs; caso contrário usa o slider (predictStuds)
 	local activePredictStuds = predictStuds
 	if distanceToTarget and distanceToTarget <= AUTO_PREDICT_DISTANCE then
 		activePredictStuds = AUTO_PREDICT_STUDS
@@ -1661,25 +1209,31 @@ local function getPredictedTargetPosition(targetRoot, distanceToTarget)
 	return targetRoot.Position
 end
 
-while task.wait(0.000001) do
+-- Envio throttled do RemoteEvent via Heartbeat
+local lastFireTime = 0
+local FIRE_INTERVAL = 0.015
+
+RunService.Heartbeat:Connect(function()
 	local m2Held = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+	if not enabled or m2Held then return end
 
-	if enabled and not m2Held then
-		local Root, TargetRoot, targetDistance = getNearestSelectedTarget()
+	local now = os.clock()
+	if now - lastFireTime < FIRE_INTERVAL then return end
+	lastFireTime = now
 
-		if Root and TargetRoot then
-			local predictedPos = getPredictedTargetPosition(TargetRoot, targetDistance)
-			local lookAtTarget = CFrame.lookAt(Root.Position, predictedPos)
-			local targetLookingAtMe = CFrame.lookAt(predictedPos, Root.Position)
+	local Root, TargetRoot, targetDistance = getNearestSelectedTarget()
+	if Root and TargetRoot then
+		local predictedPos = getPredictedTargetPosition(TargetRoot, targetDistance)
+		local lookAtTarget = CFrame.lookAt(Root.Position, predictedPos)
+		local targetLookingAtMe = CFrame.lookAt(predictedPos, Root.Position)
 
-			local arg1 = lookAtTarget
-			local arg2 = lookAtTarget
-			local arg3 = targetLookingAtMe
-			local arg4 = nil
-			local arg5 = TargetRoot.AssemblyLinearVelocity
-			local arg6 = lookAtTarget
-
-			Event:FireServer(arg1, arg2, arg3, arg4, arg5, arg6)
-		end
+		Event:FireServer(
+			lookAtTarget,
+			lookAtTarget,
+			targetLookingAtMe,
+			nil,
+			TargetRoot.AssemblyLinearVelocity,
+			lookAtTarget
+		)
 	end
-end
+end)
