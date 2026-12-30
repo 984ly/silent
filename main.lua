@@ -92,7 +92,7 @@ Line.Visible = false
 local fovCircle = Drawing.new("Circle")
 fovCircle.Thickness = 2
 fovCircle.NumSides = 64
-fovCircle.Color = Color3.fromRGB(175, 110, 250)
+fovCircle.Color = Color3.fromRGB(255, 140, 20)
 fovCircle.Transparency = 1
 fovCircle.Filled = false
 fovCircle.Visible = false
@@ -125,7 +125,7 @@ local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, -16, 0, 24)
 titleLabel.Position = UDim2.fromOffset(8, 6)
 titleLabel.BackgroundTransparency = 1
-titleLabel.TextColor3 = Color3.fromRGB(188, 120, 255)
+titleLabel.TextColor3 = Color3.fromRGB(255, 140, 20)
 titleLabel.Font = Enum.Font.GothamBlack
 titleLabel.TextSize = 15
 titleLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -135,7 +135,7 @@ titleLabel.Parent = mainFrame
 local toggleButton = Instance.new("TextButton")
 toggleButton.Size = UDim2.new(1, -16, 0, 34)
 toggleButton.Position = UDim2.fromOffset(8, 34)
-toggleButton.BackgroundColor3 = Color3.fromRGB(28, 18, 42)
+toggleButton.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 toggleButton.TextColor3 = Color3.fromRGB(245, 235, 255)
 toggleButton.Font = Enum.Font.GothamBold
 toggleButton.TextSize = 13
@@ -158,7 +158,7 @@ listFrame.Position = UDim2.fromOffset(8, 74)
 listFrame.BackgroundColor3 = Color3.fromRGB(20, 15, 30)
 listFrame.BorderSizePixel = 0
 listFrame.ScrollBarThickness = 4
-listFrame.ScrollBarImageColor3 = Color3.fromRGB(145, 65, 235)
+listFrame.ScrollBarImageColor3 = Color3.fromRGB(255, 120, 0)
 listFrame.CanvasSize = UDim2.fromOffset(0, 0)
 listFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
 listFrame.Parent = mainFrame
@@ -204,7 +204,7 @@ local miscTitle = Instance.new("TextLabel")
 miscTitle.Size = UDim2.new(1, -12, 0, 22)
 miscTitle.Position = UDim2.fromOffset(6, 4)
 miscTitle.BackgroundTransparency = 1
-miscTitle.TextColor3 = Color3.fromRGB(175, 110, 250)
+miscTitle.TextColor3 = Color3.fromRGB(255, 140, 20)
 miscTitle.Font = Enum.Font.GothamBold
 miscTitle.TextSize = 12
 miscTitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -217,7 +217,7 @@ miscList.Position = UDim2.fromOffset(6, 26)
 miscList.BackgroundTransparency = 1
 miscList.BorderSizePixel = 0
 miscList.ScrollBarThickness = 3
-miscList.ScrollBarImageColor3 = Color3.fromRGB(145, 65, 235)
+miscList.ScrollBarImageColor3 = Color3.fromRGB(255, 120, 0)
 miscList.CanvasSize = UDim2.fromOffset(0, 0)
 miscList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 miscList.Parent = miscSection
@@ -229,7 +229,7 @@ miscLayout.Parent = miscList
 local function addMiscButton(labelText, onClick)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(1, 0, 0, 30)
-	btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+	btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 	btn.TextColor3 = Color3.fromRGB(240, 230, 255)
 	btn.Font = Enum.Font.GothamSemibold
 	btn.TextSize = 13
@@ -255,7 +255,7 @@ end
 local function addSlider(titlePrefix, suffixText, minValue, maxValue, defaultValue, stepDecimals, onChanged)
 	local container = Instance.new("Frame")
 	container.Size = UDim2.new(1, 0, 0, 44)
-	container.BackgroundColor3 = Color3.fromRGB(24, 16, 38)
+	container.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 	container.BorderSizePixel = 0
 	container.Parent = miscList
 
@@ -291,7 +291,7 @@ local function addSlider(titlePrefix, suffixText, minValue, maxValue, defaultVal
 	local track = Instance.new("TextButton")
 	track.Size = UDim2.new(1, -12, 0, 12)
 	track.Position = UDim2.fromOffset(6, 25)
-	track.BackgroundColor3 = Color3.fromRGB(42, 26, 66)
+	track.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
 	track.BorderSizePixel = 0
 	track.Text = ""
 	track.AutoButtonColor = false
@@ -305,7 +305,7 @@ local function addSlider(titlePrefix, suffixText, minValue, maxValue, defaultVal
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.new(initialRatio, 0, 1, 0)
-	fill.BackgroundColor3 = Color3.fromRGB(155, 65, 245)
+	fill.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 	fill.BorderSizePixel = 0
 	fill.Parent = track
 
@@ -668,7 +668,7 @@ end
 addMiscButton("FPS Boost", function(btn, btnStroke)
 	applyFpsBoost()
 	btn.Text = "FPS Boost: Ativado"
-	btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+	btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 	btnStroke.Color = Color3.fromRGB(195, 130, 255)
 end)
 
@@ -676,11 +676,11 @@ addMiscButton("Grab GK: OFF", function(btn, btnStroke)
 	grabAuraEnabled = not grabAuraEnabled
 	if grabAuraEnabled then
 		btn.Text = "Grab GK: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
 		btn.Text = "Grab GK: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 	end
 end)
@@ -689,11 +689,11 @@ addMiscButton("Esp predict: OFF", function(btn, btnStroke)
 	espPredictEnabled = not espPredictEnabled
 	if espPredictEnabled then
 		btn.Text = "Esp predict: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
 		btn.Text = "Esp predict: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		limparTodasLinhas()
 	end
@@ -703,11 +703,11 @@ addMiscButton("Esp line: OFF", function(btn, btnStroke)
 	espLineEnabled = not espLineEnabled
 	if espLineEnabled then
 		btn.Text = "Esp line: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
 		btn.Text = "Esp line: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		Line.Visible = false
 	end
@@ -717,11 +717,11 @@ addMiscButton("Fake slide: OFF", function(btn, btnStroke)
 	fakeSlideEnabled = not fakeSlideEnabled
 	if fakeSlideEnabled then
 		btn.Text = "Fake slide: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
 		btn.Text = "Fake slide: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		cancelActiveSlide()
 	end
@@ -732,11 +732,11 @@ addMiscButton("Hitboxes: OFF", function(btn, btnStroke)
 	hitboxesEnabled = not hitboxesEnabled
 	if hitboxesEnabled then
 		btn.Text = "Hitboxes: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
 		btn.Text = "Hitboxes: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		ocultarTodasHitboxes()
 	end
@@ -746,11 +746,11 @@ addMiscButton("Telagem: OFF", function(btn, btnStroke)
 	telagemEnabled = not telagemEnabled
 	if telagemEnabled then
 		btn.Text = "Telagem: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
 		btn.Text = "Telagem: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 	end
 end)
@@ -759,11 +759,11 @@ addMiscButton("FOV Circle: OFF", function(btn, btnStroke)
 	fovCircleEnabled = not fovCircleEnabled
 	if fovCircleEnabled then
 		btn.Text = "FOV Circle: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
 		btn.Text = "FOV Circle: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		fovCircle.Visible = false
 	end
@@ -774,11 +774,11 @@ addMiscButton("FOV Circle Visível: ON", function(btn, btnStroke)
 	fovCircleVisible = not fovCircleVisible
 	if fovCircleVisible then
 		btn.Text = "FOV Circle Visível: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
 		btn.Text = "FOV Circle Visível: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		fovCircle.Visible = false
 	end
@@ -788,11 +788,11 @@ addMiscButton("Followmouse: OFF", function(btn, btnStroke)
 	followMouseEnabled = not followMouseEnabled
 	if followMouseEnabled then
 		btn.Text = "Followmouse: ON"
-		btn.BackgroundColor3 = Color3.fromRGB(115, 35, 205)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btnStroke.Color = Color3.fromRGB(195, 130, 255)
 	else
 		btn.Text = "Followmouse: OFF"
-		btn.BackgroundColor3 = Color3.fromRGB(28, 19, 44)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btnStroke.Color = Color3.fromRGB(110, 45, 185)
 		followMouseUntil = 0
 		table.clear(heldFollowMouseKeys)
@@ -830,11 +830,11 @@ local function setEnabled(state)
 	enabled = state
 	if enabled then
 		toggleButton.Text = "STATUS: ATIVADO"
-		toggleButton.BackgroundColor3 = Color3.fromRGB(125, 38, 220)
+		toggleButton.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		toggleStroke.Color = Color3.fromRGB(205, 145, 255)
 	else
 		toggleButton.Text = "STATUS: DESATIVADO"
-		toggleButton.BackgroundColor3 = Color3.fromRGB(28, 18, 42)
+		toggleButton.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		toggleStroke.Color = Color3.fromRGB(115, 45, 190)
 	end
 end
@@ -844,10 +844,10 @@ local function refreshButtonVisual(userId)
 	if not btn then return end
 
 	if selectedUserIds[userId] then
-		btn.BackgroundColor3 = Color3.fromRGB(105, 32, 185)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 120, 0)
 		btn.Text = "[X] " .. btn:GetAttribute("PlayerName")
 	else
-		btn.BackgroundColor3 = Color3.fromRGB(27, 20, 40)
+		btn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		btn.Text = "[  ] " .. btn:GetAttribute("PlayerName")
 	end
 end
@@ -1237,3 +1237,19 @@ RunService.Heartbeat:Connect(function()
 		)
 	end
 end)
+-- Visual minimalista
+for _, item in ipairs(screenGui:GetDescendants()) do
+	if item:IsA("UIStroke") then
+		item.Enabled = false
+	elseif item:IsA("TextButton") then
+		item.BackgroundTransparency = 0.35
+	elseif item:IsA("TextLabel") then
+		item.TextStrokeTransparency = 0.5
+	elseif item:IsA("Frame") and item.Parent:IsA("Frame") then
+		item.BackgroundTransparency = 0.35
+	end
+end
+
+mainFrame.BackgroundTransparency = 1
+listFrame.BackgroundTransparency = 1
+miscSection.BackgroundTransparency = 1
